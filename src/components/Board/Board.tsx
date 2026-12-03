@@ -192,17 +192,24 @@ function Board({
                     >
                       {showTile && placement ? (
                         canChangeBlankLetter ? (
-                          <Button
-                            aria-label={`Change blank letter from ${placement.assignedLetter}`}
-                            className="grid size-full min-h-0 min-w-0 place-items-center border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#765050]"
-                            onPress={() => onBlankTileClick(placement.tile.id)}
-                          >
-                            <Tile
-                              tile={placement.tile}
-                              variant="board"
-                              displayLetter={placement.assignedLetter}
-                            />
-                          </Button>
+                          <span className="grid size-full">
+                            <Button
+                              aria-label={`Change blank letter from ${placement.assignedLetter}`}
+                              className="grid size-full min-h-0 min-w-0 place-items-center border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#765050]"
+                              onDoubleClick={() => onBlankTileClick(placement.tile.id)}
+                              onPress={(event) => {
+                                if (event.pointerType !== 'mouse') {
+                                  onBlankTileClick(placement.tile.id);
+                                }
+                              }}
+                            >
+                              <Tile
+                                tile={placement.tile}
+                                variant="board"
+                                displayLetter={placement.assignedLetter}
+                              />
+                            </Button>
+                          </span>
                         ) : (
                           <Tile
                             tile={placement.tile}

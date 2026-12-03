@@ -9,6 +9,14 @@ afterEach(() => {
 });
 
 describe('Rack component', () => {
+  it('keeps its height when empty', () => {
+    render(<Rack playerId={1} tiles={[]} onRackDrop={vi.fn()} />);
+
+    expect(screen.getByRole('list').style.minHeight).toBe(
+      'calc(var(--game-cell-size) + 1rem)'
+    );
+  });
+
   it('reserves space for seven tiles when the rack is partially filled', () => {
     render(
       <Rack playerId={1} tiles={[{ id: 'A-0', letter: 'A', points: 1 }]} onRackDrop={vi.fn()} />

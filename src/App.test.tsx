@@ -1,18 +1,23 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
 import {
   createNewGame,
   GAME_STORAGE_KEY,
+  type GameState,
   isGameState,
   TILE_DISTRIBUTION,
-  type GameState,
   type TileLetter,
 } from './game';
 
 afterEach(cleanup);
-beforeEach(() => localStorage.clear());
+let user: ReturnType<typeof userEvent.setup>;
+beforeEach(() => {
+  localStorage.clear();
+  user = userEvent.setup();
+});
 
 function gameWithRackLetters(letters: TileLetter[]): GameState {
   const game = createNewGame(2);
@@ -39,7 +44,7 @@ function gameWithRackLetters(letters: TileLetter[]): GameState {
 }
 
 describe('App', () => {
-  it('enables valid plays and ends the turn with the correct score', () => {
+  it('enables valid plays and ends the turn with the correct score', async () => {
     localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['C', 'A', 'T'])));
     render(<App />);
 
@@ -82,7 +87,7 @@ describe('App', () => {
     });
     expect(playButton.hasAttribute('disabled')).toBe(false);
     expect(playButton.textContent).toBe('Play (+10)');
-    fireEvent.click(playButton);
+    await user.click(playButton);
 
     expect(screen.getByRole('heading', { name: 'P2' })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: 'Player 1, 10 points' })).toBeTruthy();
@@ -104,7 +109,7 @@ describe('App', () => {
     expect(savedGame.currentPlayerIndex).toBe(1);
   });
 
-  it('requires a letter choice for a blank tile before validating the word', () => {
+  it('requires a letter choice for a blank tile before validating the word', async () => {
     localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['blank', 'T'])));
     render(<App />);
 
@@ -125,19 +130,47 @@ describe('App', () => {
     });
 
     expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Use blank as A' }));
+    await user.click(screen.getByRole('button', { name: 'Use blank as A' }));
+    const assignedBlank = screen.getByRole('button', { name: 'Change blank letter from A' });
+    expect(assignedBlank.parentElement?.getAttribute('draggable')).toBeNull();
+    expect(assignedBlank.closest('td')?.getAttribute('draggable')).toBe('true');
+    fireEvent.dragStart(assignedBlank, { dataTransfer });
+    fireEvent.drop(screen.getByRole('cell', { name: 'Row 8, column 7' }), { dataTransfer });
+
+    const movedBlankCell = screen.getByRole('cell', {
+      name: /Row 8, column 7, Blank tile assigned as A/,
+    });
+    expect(movedBlankCell.textContent).toContain('A');
+    expect(screen.getByRole('cell', { name: 'Row 8, column 8, center start' })).toBeTruthy();
+    fireEvent.dragStart(screen.getByRole('button', { name: 'Change blank letter from A' }), {
+      dataTransfer,
+    });
+    fireEvent.drop(screen.getByRole('cell', { name: 'Row 8, column 8, center start' }), {
+      dataTransfer,
+    });
+
     const assignedBlankCell = screen.getByRole('cell', { name: /Blank tile assigned as A/ });
     expect(assignedBlankCell.textContent).toContain('A');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Change blank letter from A' }));
+    const assignedBlankButton = screen.getByRole('button', { name: 'Change blank letter from A' });
+    await user.click(assignedBlankButton);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.dblClick(assignedBlankButton);
     expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Use blank as B' }));
+    await user.click(screen.getByRole('button', { name: 'Use blank as B' }));
 
     expect(screen.getByRole('cell', { name: /Blank tile assigned as B/ }).textContent).toContain(
       'B'
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Change blank letter from B' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use blank as A' }));
+    await user.pointer([
+      {
+        keys: '[TouchA>]',
+        target: screen.getByRole('button', { name: 'Change blank letter from B' }),
+      },
+      { keys: '[/TouchA]' },
+    ]);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Use blank as A' }));
 
     const tTile = within(rack).getAllByRole('listitem', { name: 'T, 1 points' })[0];
     if (!tTile) {
@@ -154,9 +187,9 @@ describe('App', () => {
     expect(playButton.textContent).toBe('Play (+2)');
   });
 
-  it('moves rack tiles onto empty board cells and keeps occupied cells unchanged', () => {
+  it('moves rack tiles onto empty board cells and keeps occupied cells unchanged', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
     const boardCell = screen.getByRole('cell', { name: 'Row 1, column 1, triple word' });
@@ -198,9 +231,9 @@ describe('App', () => {
     expect(updatedGame.placedTiles).toHaveLength(1);
   });
 
-  it('moves a tile placed this turn and returns it to the rack', () => {
+  it('moves a tile placed this turn and returns it to the rack', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
     let draggedTileId = '';
@@ -242,7 +275,7 @@ describe('App', () => {
     expect(savedGame.placedTiles).toEqual([]);
   });
 
-  it('returns all current-turn tiles to the rack without moving fixed tiles', () => {
+  it('returns all current-turn tiles to the rack without moving fixed tiles', async () => {
     const game = gameWithRackLetters(['A', 'T']);
     const fixedTileIndex = game.tileBag.findIndex(({ letter }) => letter === 'C');
     const fixedTile = game.tileBag[fixedTileIndex];
@@ -294,7 +327,7 @@ describe('App', () => {
         .getByRole('button', { name: 'Play word for 5 points and end turn' })
         .hasAttribute('disabled')
     ).toBe(false);
-    fireEvent.click(returnButton);
+    await user.click(returnButton);
 
     expect(within(rack).getAllByRole('listitem')).toHaveLength(7);
     expect(screen.getByRole('cell', { name: /^Row 8, column 8, C tile/ })).toBeTruthy();
@@ -317,9 +350,9 @@ describe('App', () => {
     expect(savedGame.players[0].rack.map(({ id }) => id).sort()).toEqual(initialRackTileIds.sort());
   });
 
-  it('reorders rack tiles and persists their new order', () => {
+  it('reorders rack tiles and persists their new order', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const savedGame: unknown = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) ?? 'null');
     expect(isGameState(savedGame)).toBe(true);
@@ -360,7 +393,7 @@ describe('App', () => {
     ]);
   });
 
-  it('exchanges selected tiles, persists the new rack, and advances the turn', () => {
+  it('exchanges selected tiles, persists the new rack, and advances the turn', async () => {
     const game = gameWithRackLetters(['A', 'T']);
     const selectedTiles = game.players[0].rack.slice(0, 2);
     const unselectedTiles = game.players[0].rack.slice(2);
@@ -369,17 +402,17 @@ describe('App', () => {
     render(<App />);
 
     const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
-    fireEvent.click(screen.getByRole('button', { name: 'Exchange tiles' }));
+    await user.click(screen.getByRole('button', { name: 'Exchange tiles' }));
     for (const tile of selectedTiles) {
       const tileButton = rack.querySelector(`[data-rack-tile-id="${tile.id}"] button`);
       if (!tileButton) {
         throw new Error(`Could not find the exchange selector for ${tile.id}.`);
       }
 
-      fireEvent.click(tileButton);
+      await user.click(tileButton);
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Exchange 2 tiles' }));
+    await user.click(screen.getByRole('button', { name: 'Exchange 2 tiles' }));
 
     const savedGame: unknown = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) ?? 'null');
     expect(isGameState(savedGame)).toBe(true);
@@ -404,11 +437,11 @@ describe('App', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(3);
   });
 
-  it('saves a shuffled game, restores it, and starts with player one', () => {
+  it('saves a shuffled game, restores it, and starts with player one', async () => {
     const { unmount } = render(<App />);
 
-    fireEvent.click(screen.getByRole('radio', { name: '4 players' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+    await user.click(screen.getByRole('radio', { name: '4 players' }));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const serializedGame = localStorage.getItem(GAME_STORAGE_KEY);
     expect(serializedGame).not.toBeNull();
@@ -434,15 +467,15 @@ describe('App', () => {
     expect(screen.getByRole('list', { name: 'Scores' }).children).toHaveLength(4);
     expect(screen.getByRole('heading', { name: 'P1' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quit game' }));
+    await user.click(screen.getByRole('button', { name: 'Quit game' }));
 
     expect(localStorage.getItem(GAME_STORAGE_KEY)).toBeNull();
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
-  it('deals tiles using the standard Scrabble distribution', () => {
+  it('deals tiles using the standard Scrabble distribution', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const savedGame: unknown = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) ?? 'null');
     expect(isGameState(savedGame)).toBe(true);

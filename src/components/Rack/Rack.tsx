@@ -108,7 +108,10 @@ function Rack({
         <ul
           className="grid justify-self-start gap-1 rounded-lg bg-[#765050] p-2"
           data-rack-list
-          style={{ gridTemplateColumns: `repeat(${RACK_SIZE}, var(--game-cell-size))` }}
+          style={{
+            gridTemplateColumns: `repeat(${RACK_SIZE}, var(--game-cell-size))`,
+            minHeight: 'calc(var(--game-cell-size) + 1rem)',
+          }}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
