@@ -11,6 +11,7 @@ import {
   reorderRackTile,
   returnAllPendingTilesToRack,
   returnPendingTileToRack,
+  shuffleCurrentRack,
   TILE_DISTRIBUTION,
 } from './game';
 
@@ -276,6 +277,66 @@ describe('reorderRackTile', () => {
     ]);
     expect(reorderRackTile(game, tileIds[0], tileIds[1], false)).toBeNull();
     expect(reorderRackTile(game, 'missing-tile', null, false)).toBeNull();
+  });
+});
+
+describe('shuffleCurrentRack', () => {
+  it('shuffles only the current player rack without changing tile identity', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const game = createNewGame(2);
+    const currentRack = game.players[game.currentPlayerIndex].rack;
+    const shuffledGame = shuffleCurrentRack(game);
+
+    expect(shuffledGame).not.toBeNull();
+    if (!shuffledGame) {
+      throw new Error('Expected the current rack to be shuffled.');
+    }
+
+    const shuffledRack = shuffledGame.players[game.currentPlayerIndex].rack;
+    expect(shuffledRack.map(({ id }) => id)).not.toEqual(currentRack.map(({ id }) => id));
+    expect(shuffledRack).toHaveLength(currentRack.length);
+    expect(shuffledRack.map(({ id }) => id).sort()).toEqual(currentRack.map(({ id }) => id).sort());
+    expect(shuffledGame.players[1]).toEqual(game.players[1]);
+    expect(shuffledGame.currentPlayerIndex).toBe(game.currentPlayerIndex);
+    expect(game.players[game.currentPlayerIndex].rack).toBe(currentRack);
+    expect(isGameState(shuffledGame)).toBe(true);
+  });
+
+  it('changes the order when a random shuffle leaves a two-tile rack unchanged', () => {
+    const game = createNewGame(2);
+    const currentRack = game.players[0].rack.slice(0, 2);
+    const gameWithTwoTiles = {
+      ...game,
+      players: game.players.map((player, index) =>
+        index === 0 ? { ...player, rack: currentRack } : player
+      ),
+      tileBag: [...game.tileBag, ...game.players[0].rack.slice(2)],
+    };
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+    const shuffledGame = shuffleCurrentRack(gameWithTwoTiles);
+
+    expect(shuffledGame?.players[0].rack.map(({ id }) => id)).toEqual([
+      currentRack[1].id,
+      currentRack[0].id,
+    ]);
+    expect(isGameState(gameWithTwoTiles)).toBe(true);
+    expect(isGameState(shuffledGame)).toBe(true);
+  });
+
+  it('does not shuffle a one-tile rack or an ended game', () => {
+    const game = createNewGame(2);
+    const gameWithOneTile = {
+      ...game,
+      players: game.players.map((player, index) =>
+        index === 0 ? { ...player, rack: player.rack.slice(0, 1) } : player
+      ),
+      tileBag: [...game.tileBag, ...game.players[0].rack.slice(1)],
+    };
+
+    expect(isGameState(gameWithOneTile)).toBe(true);
+    expect(shuffleCurrentRack(gameWithOneTile)).toBeNull();
+    expect(shuffleCurrentRack({ ...game, gameOver: { reason: 'scoreless-turns' } })).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@ import {
   assignBlankTile,
   createNewGame,
   type GameState,
+  isGameState,
   placeTileOnBoard,
   type TileLetter,
 } from './game';
@@ -271,24 +272,66 @@ describe('submitTurn', () => {
   });
 
   it('awards opponents remaining tile points to the player who goes out', () => {
-    const game = gameWithTiles(['C', 'A', 'T']);
-    const opponentRackPoints = game.players[1].rack.reduce((total, tile) => total + tile.points, 0);
+    const game = createNewGame(2);
+    const availableTiles = [...game.players.flatMap(({ rack }) => rack), ...game.tileBag];
+    const takeTile = (letter: TileLetter) => {
+      const tileIndex = availableTiles.findIndex((tile) => tile.letter === letter);
+      if (tileIndex < 0) {
+        throw new Error(`No ${letter} tile is available for the test game.`);
+      }
+
+      return availableTiles.splice(tileIndex, 1)[0];
+    };
+    const wordLetters: TileLetter[] = ['C', 'A', 'T'];
+    const currentRack = wordLetters.map(takeTile);
+    const nextRack = availableTiles.splice(0, 7);
+    const connectingTileIndex = availableTiles.findIndex((tile) => tile.letter === 'S');
+    if (connectingTileIndex < 0) {
+      throw new Error('No S tile is available to connect the test play to the board.');
+    }
+    const connectingTile = availableTiles.splice(connectingTileIndex, 1)[0];
+    const connectingSquare = { row: 7, column: 9 };
+    const fixedSquares = [
+      { row: 6, column: 9 },
+      ...Array.from({ length: 6 }, (_, row) =>
+        Array.from({ length: 15 }, (_, column) => ({ row, column }))
+      )
+        .flat()
+        .filter(({ row, column }) => row > 0 || column >= 2),
+    ];
+    if (fixedSquares.length !== availableTiles.length) {
+      throw new Error('Could not construct enough isolated board squares for the test game.');
+    }
+
     const readyGame: GameState = {
       ...game,
       players: [
-        { ...game.players[0], score: 12, rack: game.players[0].rack.slice(0, 3) },
-        { ...game.players[1], score: 5 },
+        { ...game.players[0], score: 12, rack: currentRack },
+        { ...game.players[1], score: 5, rack: nextRack },
+      ],
+      placedTiles: [
+        { ...connectingSquare, tile: connectingTile },
+        ...availableTiles.map((tile, index) => ({
+          ...fixedSquares[index],
+          tile,
+          ...(tile.letter === 'blank' ? { assignedLetter: 'A' as const } : {}),
+        })),
       ],
       tileBag: [],
     };
+    const opponentRackPoints = nextRack.reduce((total, tile) => total + tile.points, 0);
+
+    expect(isGameState(readyGame)).toBe(true);
     const placedGame = placeLetters(readyGame, ['C', 'A', 'T'], 7, 6);
+    expect(evaluatePendingTurn(placedGame)).toEqual({ words: ['cats'], score: 12 });
     const endedGame = submitTurn(placedGame);
 
     expect(endedGame?.gameOver).toEqual({ reason: 'went-out' });
     expect(endedGame?.players.map(({ score }) => score)).toEqual([
-      22 + opponentRackPoints,
+      24 + opponentRackPoints,
       5 - opponentRackPoints,
     ]);
     expect(endedGame?.players[0].rack).toEqual([]);
+    expect(endedGame && isGameState(endedGame)).toBe(true);
   });
 });

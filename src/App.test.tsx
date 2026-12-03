@@ -86,7 +86,8 @@ describe('App', () => {
       name: 'Play word for 10 points and end turn',
     });
     expect(playButton.hasAttribute('disabled')).toBe(false);
-    expect(playButton.textContent).toBe('Play (+10)');
+    expect(playButton.textContent).toBe('Play');
+    expect(screen.getByText('+10')).toBeTruthy();
     await user.click(playButton);
 
     expect(screen.getByRole('heading', { name: 'P2' })).toBeTruthy();
@@ -107,6 +108,26 @@ describe('App', () => {
     }
     expect(savedGame.pendingTileIds).toEqual([]);
     expect(savedGame.currentPlayerIndex).toBe(1);
+  });
+
+  it('shuffles and saves only the current player rack', async () => {
+    const game = createNewGame(2);
+    const initialRackTileIds = game.players[0].rack.map(({ id }) => id);
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(game));
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Shuffle rack' }));
+
+    const savedGame: unknown = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) ?? 'null');
+    expect(isGameState(savedGame)).toBe(true);
+    if (!isGameState(savedGame)) {
+      throw new Error('Expected the shuffled game to be valid.');
+    }
+
+    expect(savedGame.players[0].rack.map(({ id }) => id)).not.toEqual(initialRackTileIds);
+    expect(savedGame.players[1]).toEqual(game.players[1]);
+    expect(savedGame.currentPlayerIndex).toBe(game.currentPlayerIndex);
+    expect(savedGame.players[0].score).toBe(game.players[0].score);
   });
 
   it('requires a letter choice for a blank tile before validating the word', async () => {
@@ -184,7 +205,8 @@ describe('App', () => {
       name: 'Play word for 2 points and end turn',
     });
     expect(playButton.hasAttribute('disabled')).toBe(false);
-    expect(playButton.textContent).toBe('Play (+2)');
+    expect(playButton.textContent).toBe('Play');
+    expect(screen.getByText('+2')).toBeTruthy();
   });
 
   it('moves rack tiles onto empty board cells and keeps occupied cells unchanged', async () => {
@@ -232,8 +254,8 @@ describe('App', () => {
   });
 
   it('moves a tile placed this turn and returns it to the rack', async () => {
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['A'])));
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Start game' }));
 
     const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
     let draggedTileId = '';
@@ -561,6 +583,18 @@ describe('App', () => {
       ])
     );
     expect(actualCounts).toEqual(expectedCounts);
+  });
+
+  it.each([
+    ['malformed JSON', '{'],
+    ['invalid game data', JSON.stringify({})],
+  ])('clears %s from storage and opens game setup', (_description, serializedGame) => {
+    localStorage.setItem(GAME_STORAGE_KEY, serializedGame);
+
+    render(<App />);
+
+    expect(localStorage.getItem(GAME_STORAGE_KEY)).toBeNull();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('restores games saved before board placements were added', () => {

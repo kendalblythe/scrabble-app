@@ -12,6 +12,7 @@ type RackProps = {
   turnScore?: number | null;
   onSubmitTurn?: () => void;
   onPassTurn?: () => void;
+  onShuffle?: () => void;
   hasPendingTiles?: boolean;
   onReturnTiles?: () => void;
   tileBagCount?: number;
@@ -26,6 +27,7 @@ function Rack({
   turnScore,
   onSubmitTurn,
   onPassTurn,
+  onShuffle,
   hasPendingTiles,
   onReturnTiles,
   tileBagCount = 0,
@@ -188,7 +190,7 @@ function Rack({
             </li>
           ))}
         </ul>
-        {(onSubmitTurn || onPassTurn || onReturnTiles || onExchangeTiles) && (
+        {(onSubmitTurn || onPassTurn || onReturnTiles || onExchangeTiles || onShuffle) && (
           <div className="flex flex-col items-start gap-2 max-sm:col-start-2">
             {isSelectingExchange ? (
               <>
@@ -197,12 +199,14 @@ function Rack({
                 </p>
                 <div className="flex items-center gap-2">
                   <Button
+                    aria-label={`Exchange ${selectedExchangeTileIds.length} ${
+                      selectedExchangeTileIds.length === 1 ? 'tile' : 'tiles'
+                    }`}
                     className="shrink-0 rounded-lg bg-green-700 px-2 py-2 text-sm font-semibold text-white outline-none transition hover:bg-green-800 focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border disabled:border-[#765050] disabled:bg-transparent disabled:text-[#765050] disabled:opacity-50 disabled:hover:bg-transparent"
                     isDisabled={selectedExchangeTileIds.length === 0}
                     onPress={exchangeSelectedTiles}
                   >
-                    Exchange {selectedExchangeTileIds.length}{' '}
-                    {selectedExchangeTileIds.length === 1 ? 'tile' : 'tiles'}
+                    Exchange
                   </Button>
                   <Button
                     className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2"
@@ -215,27 +219,28 @@ function Rack({
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {onSubmitTurn && (
-                  <Button
-                    aria-label={
-                      hasValidPlay
-                        ? `Play word for ${scorePreview} points and end turn`
-                        : 'Play word, valid play required'
-                    }
-                    className="shrink-0 rounded-lg bg-green-700 px-2 py-2 text-sm font-semibold text-white outline-none transition hover:bg-green-800 focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border disabled:border-[#765050] disabled:bg-transparent disabled:text-[#765050] disabled:opacity-50 disabled:hover:bg-transparent"
-                    isDisabled={!hasValidPlay}
-                    onPress={onSubmitTurn}
-                  >
-                    {hasValidPlay ? `Play (+${scorePreview})` : 'Play'}
-                  </Button>
-                )}
-                {onPassTurn && (
-                  <Button
-                    className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                    isDisabled={hasPendingTiles}
-                    onPress={onPassTurn}
-                  >
-                    Pass turn
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      aria-label={
+                        hasValidPlay
+                          ? `Play word for ${scorePreview} points and end turn`
+                          : 'Play word, valid play required'
+                      }
+                      className="shrink-0 rounded-lg bg-green-700 px-2 py-2 text-sm font-semibold text-white outline-none transition hover:bg-green-800 focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border disabled:border-[#765050] disabled:bg-transparent disabled:text-[#765050] disabled:opacity-50 disabled:hover:bg-transparent"
+                      isDisabled={!hasValidPlay}
+                      onPress={onSubmitTurn}
+                    >
+                      Play
+                    </Button>
+                    {hasValidPlay && (
+                      <span
+                        aria-hidden="true"
+                        className="rounded-full bg-green-50 px-1.5 py-1 text-xs font-semibold text-green-800"
+                      >
+                        +{scorePreview}
+                      </span>
+                    )}
+                  </div>
                 )}
                 {onReturnTiles && (
                   <Button
@@ -244,11 +249,22 @@ function Rack({
                     isDisabled={!hasPendingTiles}
                     onPress={onReturnTiles}
                   >
-                    Return tiles
+                    Return
+                  </Button>
+                )}
+                {onPassTurn && (
+                  <Button
+                    aria-label="Pass turn"
+                    className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    isDisabled={hasPendingTiles}
+                    onPress={onPassTurn}
+                  >
+                    Pass
                   </Button>
                 )}
                 {onExchangeTiles && (
                   <Button
+                    aria-label="Exchange tiles"
                     className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                     isDisabled={!canExchange}
                     onPress={() => {
@@ -256,7 +272,17 @@ function Rack({
                       setIsSelectingExchange(true);
                     }}
                   >
-                    Exchange tiles
+                    Exchange
+                  </Button>
+                )}
+                {onShuffle && (
+                  <Button
+                    aria-label="Shuffle rack"
+                    className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    isDisabled={tiles.length < 2}
+                    onPress={onShuffle}
+                  >
+                    Shuffle
                   </Button>
                 )}
               </div>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Rack from './Rack';
 
@@ -29,10 +29,66 @@ describe('Rack component', () => {
     expect(onPassTurn).toHaveBeenCalledOnce();
   });
 
+  it('uses compact action labels and keeps the play score preview visible', () => {
+    const onShuffle = vi.fn();
+    render(
+      <Rack
+        playerId={1}
+        tiles={[
+          { id: 'A-0', letter: 'A', points: 1 },
+          { id: 'B-0', letter: 'B', points: 3 },
+        ]}
+        onRackDrop={vi.fn()}
+        turnScore={10}
+        onSubmitTurn={vi.fn()}
+        onPassTurn={vi.fn()}
+        onReturnTiles={vi.fn()}
+        tileBagCount={20}
+        onExchangeTiles={vi.fn()}
+        onShuffle={onShuffle}
+      />
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Play word for 10 points and end turn' }).textContent
+    ).toBe('Play');
+    expect(screen.getByText('+10')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pass turn' }).textContent).toBe('Pass');
+    expect(
+      screen.getByRole('button', { name: 'Return all placed tiles to rack' }).textContent
+    ).toBe('Return');
+    expect(screen.getByRole('button', { name: 'Exchange tiles' }).textContent).toBe('Exchange');
+    expect(
+      within(screen.getByRole('region', { name: 'P1' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Play', 'Return', 'Pass', 'Exchange', 'Shuffle']);
+    fireEvent.click(screen.getByRole('button', { name: 'Shuffle rack' }));
+
+    expect(onShuffle).toHaveBeenCalledOnce();
+  });
+
   it('keeps its height when empty', () => {
     render(<Rack playerId={1} tiles={[]} onRackDrop={vi.fn()} />);
 
     expect(screen.getByRole('list').style.minHeight).toBe('calc(var(--game-cell-size) + 1rem)');
+  });
+
+  it('disables shuffling when fewer than two tiles remain', () => {
+    const onShuffle = vi.fn();
+    render(
+      <Rack
+        playerId={1}
+        tiles={[{ id: 'A-0', letter: 'A', points: 1 }]}
+        onRackDrop={vi.fn()}
+        onShuffle={onShuffle}
+      />
+    );
+    const shuffleButton = screen.getByRole('button', { name: 'Shuffle rack' });
+
+    expect(shuffleButton.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(shuffleButton);
+    expect(onShuffle).not.toHaveBeenCalled();
   });
 
   it('reserves space for seven tiles when the rack is partially filled', () => {
@@ -174,6 +230,44 @@ describe('Rack component', () => {
     });
 
     expect(onTileDrop).toHaveBeenCalledWith('A-0', 7, 7);
+    expect(container.querySelector('[data-drag-preview]')).toBeNull();
+  });
+
+  it('cancels a touch drag without dropping the tile', () => {
+    const onTileDrop = vi.fn();
+    const { container } = render(
+      <Rack
+        playerId={1}
+        tiles={[{ id: 'A-0', letter: 'A', points: 1 }]}
+        onRackDrop={vi.fn()}
+        onTileDrop={onTileDrop}
+      />
+    );
+    const tile = screen.getByRole('listitem', { name: 'A, 1 points' });
+
+    fireEvent.pointerDown(tile, {
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(window, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 20,
+      clientY: 20,
+    });
+    expect(container.querySelector('[data-drag-preview]')).not.toBeNull();
+
+    fireEvent.pointerCancel(window, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 20,
+      clientY: 20,
+    });
+
+    expect(onTileDrop).not.toHaveBeenCalled();
     expect(container.querySelector('[data-drag-preview]')).toBeNull();
   });
 

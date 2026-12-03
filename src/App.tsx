@@ -28,6 +28,7 @@ import {
   reorderRackTile,
   returnAllPendingTilesToRack,
   returnPendingTileToRack,
+  shuffleCurrentRack,
 } from './game';
 import { evaluatePendingTurn, submitTurn } from './scrabbleRules';
 
@@ -183,6 +184,20 @@ function App() {
     setGame(nextGame);
   };
 
+  const handleShuffleRack = () => {
+    if (!game) {
+      return;
+    }
+
+    const nextGame = shuffleCurrentRack(game);
+    if (!nextGame) {
+      return;
+    }
+
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
+    setGame(nextGame);
+  };
+
   const handleReturnAllTiles = () => {
     if (!game) {
       return;
@@ -291,6 +306,7 @@ function App() {
               turnScore={turnResult?.score ?? null}
               onSubmitTurn={handleSubmitTurn}
               onPassTurn={handlePassTurn}
+              onShuffle={handleShuffleRack}
               hasPendingTiles={game.pendingTileIds.length > 0}
               onReturnTiles={handleReturnAllTiles}
               tileBagCount={game.tileBag.length}

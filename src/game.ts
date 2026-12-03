@@ -315,6 +315,28 @@ export function createNewGame(playerCount: PlayerCount): GameState {
   };
 }
 
+export function shuffleCurrentRack(game: GameState): GameState | null {
+  const currentPlayer = game.players[game.currentPlayerIndex];
+  if (game.gameOver || currentPlayer.rack.length < 2) {
+    return null;
+  }
+
+  const shuffledRack = shuffleTiles([...currentPlayer.rack]);
+  if (shuffledRack.every((tile, index) => tile.id === currentPlayer.rack[index]?.id)) {
+    const firstTile = shuffledRack.shift();
+    if (firstTile) {
+      shuffledRack.push(firstTile);
+    }
+  }
+
+  return {
+    ...game,
+    players: game.players.map((player, index) =>
+      index === game.currentPlayerIndex ? { ...player, rack: shuffledRack } : player
+    ),
+  };
+}
+
 function getRackPoints(player: Player): number {
   return player.rack.reduce((total, tile) => total + tile.points, 0);
 }
