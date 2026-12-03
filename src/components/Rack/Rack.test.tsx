@@ -9,12 +9,30 @@ afterEach(() => {
 });
 
 describe('Rack component', () => {
+  it('allows passing only when no tiles are pending', () => {
+    const onPassTurn = vi.fn();
+    const { rerender } = render(
+      <Rack playerId={1} tiles={[]} onRackDrop={vi.fn()} onPassTurn={onPassTurn} />
+    );
+    const passButton = screen.getByRole('button', { name: 'Pass turn' });
+
+    expect(passButton.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(passButton);
+    expect(onPassTurn).toHaveBeenCalledOnce();
+
+    rerender(
+      <Rack playerId={1} tiles={[]} onRackDrop={vi.fn()} onPassTurn={onPassTurn} hasPendingTiles />
+    );
+
+    expect(screen.getByRole('button', { name: 'Pass turn' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pass turn' }));
+    expect(onPassTurn).toHaveBeenCalledOnce();
+  });
+
   it('keeps its height when empty', () => {
     render(<Rack playerId={1} tiles={[]} onRackDrop={vi.fn()} />);
 
-    expect(screen.getByRole('list').style.minHeight).toBe(
-      'calc(var(--game-cell-size) + 1rem)'
-    );
+    expect(screen.getByRole('list').style.minHeight).toBe('calc(var(--game-cell-size) + 1rem)');
   });
 
   it('reserves space for seven tiles when the rack is partially filled', () => {

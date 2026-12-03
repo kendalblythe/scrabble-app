@@ -437,6 +437,63 @@ describe('App', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(3);
   });
 
+  it('ends after six passes, deducts rack points, and highlights tied winners', async () => {
+    const game = createNewGame(2);
+    const tiedGame: GameState = {
+      ...game,
+      players: game.players.map((player) => ({
+        ...player,
+        score: player.rack.reduce((total, tile) => total + tile.points, 0),
+      })),
+    };
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(tiedGame));
+    render(<App />);
+
+    for (let turn = 0; turn < 6; turn += 1) {
+      await user.click(screen.getByRole('button', { name: 'Pass turn' }));
+    }
+
+    expect(screen.getByRole('heading', { name: "It's a tie!" })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Game result' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Player 1, 0 points, winner' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Player 2, 0 points, winner' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New game' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Quit game' })).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Game result' })).queryByRole('button')
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pass turn' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'New game' }));
+
+    expect(screen.queryByRole('region', { name: 'Game result' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pass turn' })).toBeTruthy();
+    expect(
+      screen.getByRole('listitem', { name: 'Player 1, 0 points, current player' })
+    ).toBeTruthy();
+  });
+
+  it('highlights the player with the highest final score after passing', async () => {
+    const game = createNewGame(2);
+    const leadingGame: GameState = {
+      ...game,
+      players: game.players.map((player, index) => ({
+        ...player,
+        score: index === 0 ? 100 : 0,
+      })),
+    };
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(leadingGame));
+    render(<App />);
+
+    for (let turn = 0; turn < 6; turn += 1) {
+      await user.click(screen.getByRole('button', { name: 'Pass turn' }));
+    }
+
+    expect(screen.getByRole('heading', { name: 'Player 1 wins!' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: /Player 1, \d+ points, winner/ })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: /Player 2, -\d+ points/ })).toBeTruthy();
+  });
+
   it('saves a shuffled game, restores it, and starts with player one', async () => {
     const { unmount } = render(<App />);
 

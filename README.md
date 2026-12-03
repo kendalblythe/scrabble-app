@@ -4,10 +4,6 @@
 
 <a href="https://en.wikipedia.org/wiki/Scrabble">Scrabble</a> is a word game in which two to four players score points by placing tiles, each bearing a single letter, onto a game board divided into a 15×15 grid of squares. The tiles must form words that, in crossword fashion, read left to right in rows or downward in columns and are included in a standard dictionary.
 
-### Apps
-
-- scrabble-app
-
 ## Play Scrabble
 
 You can play a game of Scrabble here.
@@ -15,6 +11,10 @@ You can play a game of Scrabble here.
 - <a href="https://scrabble-react-app.vercel.app/">https://scrabble-react-app.vercel.app/</a>
 
 ## Technologies
+
+Developed with assistance from <a href="https://github.com/features/copilot">GitHub Copilot</a>;
+implementation decisions and final review by
+<a href="https://github.com/kendalblythe">Kendal Blythe</a>.
 
 - <a href="https://reactjs.org/">React</a>
 - <a href="https://react-aria.adobe.com/components">React Aria Components</a>

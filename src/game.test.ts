@@ -6,6 +6,7 @@ import {
   isGameState,
   movePendingTileOnBoard,
   normalizeGameState,
+  passTurn,
   placeTileOnBoard,
   reorderRackTile,
   returnAllPendingTilesToRack,
@@ -208,9 +209,34 @@ describe('normalizeGameState', () => {
 
     expect(normalizeGameState(legacyGame)?.pendingTileIds).toEqual([tile.id]);
   });
+
+  it('defaults endgame fields when restoring an older saved game', () => {
+    const {
+      consecutiveScorelessTurns: _scorelessTurns,
+      gameOver: _gameOver,
+      ...legacyGame
+    } = createNewGame(2);
+
+    expect(normalizeGameState(legacyGame)).toMatchObject({
+      consecutiveScorelessTurns: 0,
+      gameOver: null,
+    });
+  });
 });
 
 describe('isGameState', () => {
+  it('rejects negative scores until the game has ended', () => {
+    const game = createNewGame(2);
+    const gameWithNegativeScore = {
+      ...game,
+      players: game.players.map((player, index) =>
+        index === 0 ? { ...player, score: -1 } : player
+      ),
+    };
+
+    expect(isGameState(gameWithNegativeScore)).toBe(false);
+  });
+
   it('rejects duplicate tile ids across the game', () => {
     const game = createNewGame(2);
     const firstRackTile = game.players[0].rack[0];
@@ -276,6 +302,7 @@ describe('exchangeRackTiles', () => {
       expect.arrayContaining(selectedTiles.map(({ id }) => id))
     );
     expect(exchangeResult.currentPlayerIndex).toBe(1);
+    expect(exchangeResult.consecutiveScorelessTurns).toBe(1);
     expect(game.players[0].rack).toEqual(currentPlayer.rack);
     expect(game.currentPlayerIndex).toBe(0);
     expect(isGameState(exchangeResult)).toBe(true);
@@ -294,5 +321,56 @@ describe('exchangeRackTiles', () => {
     expect(
       exchangeRackTiles({ ...game, pendingTileIds: [selectedTileId] }, [selectedTileId])
     ).toBeNull();
+  });
+
+  it('ends after six consecutive scoreless turns and deducts remaining rack points', () => {
+    const game = createNewGame(2);
+    const rackPoints = game.players.map((player) =>
+      player.rack.reduce((total, tile) => total + tile.points, 0)
+    );
+    const nextGame = {
+      ...game,
+      players: game.players.map((player, index) => ({
+        ...player,
+        score: index === 0 ? 100 : 0,
+      })),
+      consecutiveScorelessTurns: 5,
+    };
+
+    const endedGame = passTurn(nextGame);
+    if (!endedGame) {
+      throw new Error('Expected the final pass to end the game.');
+    }
+
+    expect(endedGame.gameOver).toEqual({ reason: 'scoreless-turns' });
+    expect(endedGame.players.map(({ score }) => score)).toEqual([
+      100 - rackPoints[0],
+      -rackPoints[1],
+    ]);
+    expect(endedGame.currentPlayerIndex).toBe(1);
+    expect(isGameState(endedGame)).toBe(true);
+    expect(passTurn(endedGame)).toBeNull();
+  });
+
+  it('rejects passing with pending tiles', () => {
+    const game = createNewGame(2);
+    const nextGame = passTurn({
+      ...game,
+      pendingTileIds: [game.players[0].rack[0].id],
+    });
+
+    expect(nextGame).toBeNull();
+  });
+
+  it('prevents further turn actions after the game ends', () => {
+    const game = createNewGame(2);
+    const endedGame = passTurn({ ...game, consecutiveScorelessTurns: 5 });
+    if (!endedGame) {
+      throw new Error('Expected the final pass to end the game.');
+    }
+
+    expect(endedGame.gameOver).toEqual({ reason: 'scoreless-turns' });
+    expect(placeTileOnBoard(endedGame, endedGame.players[0].rack[0].id, 7, 7)).toBeNull();
+    expect(exchangeRackTiles(endedGame, [endedGame.players[0].rack[0].id])).toBeNull();
   });
 });

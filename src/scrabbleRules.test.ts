@@ -226,13 +226,69 @@ describe('evaluatePendingTurn', () => {
 
 describe('submitTurn', () => {
   it('awards the word score, refills the rack, and advances to the next player', () => {
-    const game = placeLetters(gameWithTiles(['C', 'A', 'T']), ['C', 'A', 'T'], 7, 6);
+    const game = {
+      ...placeLetters(gameWithTiles(['C', 'A', 'T']), ['C', 'A', 'T'], 7, 6),
+      consecutiveScorelessTurns: 4,
+    };
     const nextGame = submitTurn(game);
 
     expect(nextGame?.players[0].score).toBe(10);
     expect(nextGame?.players[0].rack).toHaveLength(7);
     expect(nextGame?.currentPlayerIndex).toBe(1);
     expect(nextGame?.pendingTileIds).toEqual([]);
+    expect(nextGame?.consecutiveScorelessTurns).toBe(0);
     expect(submitTurn({ ...game, pendingTileIds: [] })).toBeNull();
+  });
+
+  it('counts a zero-point play as scoreless', () => {
+    const game = gameWithTiles(['blank', 'blank']);
+    const blanks = game.players[0].rack.filter(({ letter }) => letter === 'blank');
+    if (blanks.length !== 2) {
+      throw new Error('The test rack does not contain two blank tiles.');
+    }
+
+    const firstPlacement = placeTileOnBoard(game, blanks[0].id, 7, 7);
+    if (!firstPlacement) {
+      throw new Error('Could not place the first blank test tile.');
+    }
+    const secondPlacement = placeTileOnBoard(firstPlacement, blanks[1].id, 7, 8);
+    if (!secondPlacement) {
+      throw new Error('Could not place the second blank test tile.');
+    }
+    const firstAssignment = assignBlankTile(secondPlacement, blanks[0].id, 'A');
+    if (!firstAssignment) {
+      throw new Error('Could not assign the first blank test tile.');
+    }
+    const assignedGame = assignBlankTile(firstAssignment, blanks[1].id, 'T');
+    if (!assignedGame) {
+      throw new Error('Could not assign the second blank test tile.');
+    }
+
+    const nextGame = submitTurn(assignedGame);
+
+    expect(nextGame?.players[0].score).toBe(0);
+    expect(nextGame?.consecutiveScorelessTurns).toBe(1);
+  });
+
+  it('awards opponents remaining tile points to the player who goes out', () => {
+    const game = gameWithTiles(['C', 'A', 'T']);
+    const opponentRackPoints = game.players[1].rack.reduce((total, tile) => total + tile.points, 0);
+    const readyGame: GameState = {
+      ...game,
+      players: [
+        { ...game.players[0], score: 12, rack: game.players[0].rack.slice(0, 3) },
+        { ...game.players[1], score: 5 },
+      ],
+      tileBag: [],
+    };
+    const placedGame = placeLetters(readyGame, ['C', 'A', 'T'], 7, 6);
+    const endedGame = submitTurn(placedGame);
+
+    expect(endedGame?.gameOver).toEqual({ reason: 'went-out' });
+    expect(endedGame?.players.map(({ score }) => score)).toEqual([
+      22 + opponentRackPoints,
+      5 - opponentRackPoints,
+    ]);
+    expect(endedGame?.players[0].rack).toEqual([]);
   });
 });

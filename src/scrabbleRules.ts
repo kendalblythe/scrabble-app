@@ -1,6 +1,13 @@
 import { BOARD_SQUARES } from './components/Board/board';
 import wordList from './dictionary/word-list.txt?raw';
-import { type BoardLetter, type GameState, type PlacedTile, RACK_SIZE } from './game';
+import {
+  type BoardLetter,
+  endGame,
+  type GameState,
+  type PlacedTile,
+  RACK_SIZE,
+  SCORELESS_TURN_LIMIT,
+} from './game';
 
 type Direction = 'horizontal' | 'vertical';
 
@@ -144,7 +151,7 @@ function getWordScore(placements: PlacedTile[], pendingTileIds: Set<string>): nu
 }
 
 export function evaluatePendingTurn(game: GameState): TurnResult | null {
-  if (game.pendingTileIds.length === 0) {
+  if (game.gameOver || game.pendingTileIds.length === 0) {
     return null;
   }
 
@@ -215,6 +222,10 @@ export function evaluatePendingTurn(game: GameState): TurnResult | null {
 }
 
 export function submitTurn(game: GameState): GameState | null {
+  if (game.gameOver) {
+    return null;
+  }
+
   const result = evaluatePendingTurn(game);
   if (!result) {
     return null;
@@ -232,11 +243,20 @@ export function submitTurn(game: GameState): GameState | null {
       : player
   );
 
-  return {
+  const nextGame: GameState = {
     ...game,
     players: nextPlayers,
     currentPlayerIndex: (game.currentPlayerIndex + 1) % game.players.length,
     tileBag: game.tileBag.slice(drawCount),
     pendingTileIds: [],
+    consecutiveScorelessTurns: result.score === 0 ? game.consecutiveScorelessTurns + 1 : 0,
   };
+
+  if (nextGame.tileBag.length === 0 && nextPlayers[game.currentPlayerIndex].rack.length === 0) {
+    return endGame(nextGame, { reason: 'went-out', playerIndex: game.currentPlayerIndex });
+  }
+
+  return nextGame.consecutiveScorelessTurns >= SCORELESS_TURN_LIMIT
+    ? endGame(nextGame, { reason: 'scoreless-turns' })
+    : nextGame;
 }

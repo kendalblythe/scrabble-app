@@ -11,6 +11,7 @@ type RackProps = {
   onTileDrop?: (tileId: string, row: number, column: number) => void;
   turnScore?: number | null;
   onSubmitTurn?: () => void;
+  onPassTurn?: () => void;
   hasPendingTiles?: boolean;
   onReturnTiles?: () => void;
   tileBagCount?: number;
@@ -24,6 +25,7 @@ function Rack({
   onTileDrop,
   turnScore,
   onSubmitTurn,
+  onPassTurn,
   hasPendingTiles,
   onReturnTiles,
   tileBagCount = 0,
@@ -186,7 +188,7 @@ function Rack({
             </li>
           ))}
         </ul>
-        {(onSubmitTurn || onReturnTiles || onExchangeTiles) && (
+        {(onSubmitTurn || onPassTurn || onReturnTiles || onExchangeTiles) && (
           <div className="flex flex-col items-start gap-2 max-sm:col-start-2">
             {isSelectingExchange ? (
               <>
@@ -224,6 +226,15 @@ function Rack({
                     onPress={onSubmitTurn}
                   >
                     {hasValidPlay ? `Play (+${scorePreview})` : 'Play'}
+                  </Button>
+                )}
+                {onPassTurn && (
+                  <Button
+                    className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                    isDisabled={hasPendingTiles}
+                    onPress={onPassTurn}
+                  >
+                    Pass turn
                   </Button>
                 )}
                 {onReturnTiles && (

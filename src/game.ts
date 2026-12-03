@@ -1,5 +1,6 @@
 export const PLAYER_COUNTS = [2, 3, 4] as const;
 export const RACK_SIZE = 7;
+export const SCORELESS_TURN_LIMIT = 6;
 export const GAME_STORAGE_KEY = 'scrabble-current-game';
 
 export const TILE_DISTRIBUTION = [
@@ -51,6 +52,12 @@ export type Player = {
   rack: Tile[];
 };
 
+export type GameEndReason = 'went-out' | 'scoreless-turns';
+
+export type GameOver = {
+  reason: GameEndReason;
+};
+
 export type PlacedTile = {
   row: number;
   column: number;
@@ -64,6 +71,8 @@ export type GameState = {
   tileBag: Tile[];
   placedTiles: PlacedTile[];
   pendingTileIds: string[];
+  consecutiveScorelessTurns: number;
+  gameOver: GameOver | null;
 };
 
 const TOTAL_TILE_COUNT = TILE_DISTRIBUTION.reduce((total, tile) => total + tile.count, 0);
@@ -101,7 +110,6 @@ function isPlayer(value: unknown): value is Player {
     !Number.isInteger(value.id) ||
     typeof value.score !== 'number' ||
     !Number.isInteger(value.score) ||
-    value.score < 0 ||
     !Array.isArray(value.rack) ||
     value.rack.length > RACK_SIZE
   ) {
@@ -113,6 +121,16 @@ function isPlayer(value: unknown): value is Player {
 
 function isBoardLetter(value: unknown): value is BoardLetter {
   return BOARD_LETTERS.some((letter) => letter === value);
+}
+
+function isGameOver(value: unknown): value is GameOver | null {
+  return (
+    value === null ||
+    (typeof value === 'object' &&
+      value !== null &&
+      'reason' in value &&
+      (value.reason === 'went-out' || value.reason === 'scoreless-turns'))
+  );
 }
 
 function isPlacedTile(value: unknown): value is PlacedTile {
@@ -164,7 +182,14 @@ export function isGameState(value: unknown): value is GameState {
     !value.placedTiles.every(isPlacedTile) ||
     !('pendingTileIds' in value) ||
     !Array.isArray(value.pendingTileIds) ||
-    !value.pendingTileIds.every((tileId) => typeof tileId === 'string')
+    !value.pendingTileIds.every((tileId) => typeof tileId === 'string') ||
+    !('consecutiveScorelessTurns' in value) ||
+    typeof value.consecutiveScorelessTurns !== 'number' ||
+    !Number.isInteger(value.consecutiveScorelessTurns) ||
+    value.consecutiveScorelessTurns < 0 ||
+    value.consecutiveScorelessTurns > SCORELESS_TURN_LIMIT ||
+    !('gameOver' in value) ||
+    !isGameOver(value.gameOver)
   ) {
     return false;
   }
@@ -180,6 +205,20 @@ export function isGameState(value: unknown): value is GameState {
   if (
     pendingTileIds.size !== value.pendingTileIds.length ||
     !value.pendingTileIds.every((tileId) => placedTileIds.has(tileId))
+  ) {
+    return false;
+  }
+
+  if (
+    (value.gameOver === null &&
+      value.players.some((player) => isPlayer(player) && player.score < 0)) ||
+    (value.gameOver !== null && value.pendingTileIds.length > 0) ||
+    (value.gameOver?.reason === 'scoreless-turns' &&
+      value.consecutiveScorelessTurns !== SCORELESS_TURN_LIMIT) ||
+    (value.gameOver === null && value.consecutiveScorelessTurns === SCORELESS_TURN_LIMIT) ||
+    (value.gameOver?.reason === 'went-out' &&
+      (value.tileBag.length > 0 ||
+        !value.players.some((player) => isPlayer(player) && player.rack.length === 0)))
   ) {
     return false;
   }
@@ -232,7 +271,10 @@ export function normalizeGameState(value: unknown): GameState | null {
   const placedTiles = 'placedTiles' in value ? value.placedTiles : [];
   const pendingTileIds =
     'pendingTileIds' in value ? value.pendingTileIds : getPlacedTileIds(placedTiles);
-  const game = { ...value, placedTiles, pendingTileIds };
+  const consecutiveScorelessTurns =
+    'consecutiveScorelessTurns' in value ? value.consecutiveScorelessTurns : 0;
+  const gameOver = 'gameOver' in value ? value.gameOver : null;
+  const game = { ...value, placedTiles, pendingTileIds, consecutiveScorelessTurns, gameOver };
 
   return isGameState(game) ? game : null;
 }
@@ -262,7 +304,72 @@ export function createNewGame(playerCount: PlayerCount): GameState {
     rack: tileBag.splice(0, RACK_SIZE),
   }));
 
-  return { players, currentPlayerIndex: 0, tileBag, placedTiles: [], pendingTileIds: [] };
+  return {
+    players,
+    currentPlayerIndex: 0,
+    tileBag,
+    placedTiles: [],
+    pendingTileIds: [],
+    consecutiveScorelessTurns: 0,
+    gameOver: null,
+  };
+}
+
+function getRackPoints(player: Player): number {
+  return player.rack.reduce((total, tile) => total + tile.points, 0);
+}
+
+export function endGame(
+  game: GameState,
+  result: { reason: 'went-out'; playerIndex: number } | { reason: 'scoreless-turns' }
+): GameState {
+  if (game.gameOver) {
+    return game;
+  }
+
+  const players =
+    result.reason === 'went-out'
+      ? game.players.map((player, index) => {
+          if (index === result.playerIndex) {
+            const opponentsRemainingPoints = game.players.reduce(
+              (total, opponent, opponentIndex) =>
+                opponentIndex === result.playerIndex ? total : total + getRackPoints(opponent),
+              0
+            );
+            return { ...player, score: player.score + opponentsRemainingPoints };
+          }
+
+          return { ...player, score: player.score - getRackPoints(player) };
+        })
+      : game.players.map((player) => ({
+          ...player,
+          score: player.score - getRackPoints(player),
+        }));
+
+  return {
+    ...game,
+    players,
+    pendingTileIds: [],
+    consecutiveScorelessTurns:
+      result.reason === 'scoreless-turns' ? SCORELESS_TURN_LIMIT : game.consecutiveScorelessTurns,
+    gameOver: { reason: result.reason },
+  };
+}
+
+export function passTurn(game: GameState): GameState | null {
+  if (game.gameOver || game.pendingTileIds.length > 0) {
+    return null;
+  }
+
+  const nextGame = {
+    ...game,
+    currentPlayerIndex: (game.currentPlayerIndex + 1) % game.players.length,
+    consecutiveScorelessTurns: game.consecutiveScorelessTurns + 1,
+  };
+
+  return nextGame.consecutiveScorelessTurns >= SCORELESS_TURN_LIMIT
+    ? endGame(nextGame, { reason: 'scoreless-turns' })
+    : nextGame;
 }
 
 export function placeTileOnBoard(
@@ -272,6 +379,7 @@ export function placeTileOnBoard(
   column: number
 ): GameState | null {
   if (
+    game.gameOver ||
     !Number.isInteger(row) ||
     row < 0 ||
     row >= 15 ||
@@ -313,6 +421,7 @@ export function assignBlankTile(
   }
 
   if (
+    game.gameOver ||
     placedTile.tile.letter !== 'blank' ||
     !game.pendingTileIds.includes(tileId) ||
     !isBoardLetter(letter)
@@ -336,6 +445,7 @@ export function movePendingTileOnBoard(
 ): GameState | null {
   const placedTile = game.placedTiles.find(({ tile }) => tile.id === tileId);
   if (
+    game.gameOver ||
     !placedTile ||
     !game.pendingTileIds.includes(tileId) ||
     !Number.isInteger(row) ||
@@ -365,7 +475,7 @@ export function returnPendingTileToRack(
   insertAfter: boolean
 ): GameState | null {
   const placedTile = game.placedTiles.find(({ tile }) => tile.id === tileId);
-  if (!placedTile || !game.pendingTileIds.includes(tileId)) {
+  if (game.gameOver || !placedTile || !game.pendingTileIds.includes(tileId)) {
     return null;
   }
 
@@ -395,7 +505,7 @@ export function returnPendingTileToRack(
 }
 
 export function returnAllPendingTilesToRack(game: GameState): GameState | null {
-  if (game.pendingTileIds.length === 0) {
+  if (game.gameOver || game.pendingTileIds.length === 0) {
     return null;
   }
 
@@ -419,6 +529,10 @@ export function reorderRackTile(
   insertAfter: boolean
 ): GameState | null {
   const rack = game.players[game.currentPlayerIndex].rack;
+  if (game.gameOver) {
+    return null;
+  }
+
   const draggedTile = rack.find((tile) => tile.id === tileId);
   if (!draggedTile) {
     return null;
@@ -449,7 +563,12 @@ export function reorderRackTile(
 }
 
 export function exchangeRackTiles(game: GameState, tileIds: string[]): GameState | null {
-  if (tileIds.length === 0 || game.tileBag.length < RACK_SIZE || game.pendingTileIds.length > 0) {
+  if (
+    game.gameOver ||
+    tileIds.length === 0 ||
+    game.tileBag.length < RACK_SIZE ||
+    game.pendingTileIds.length > 0
+  ) {
     return null;
   }
 
@@ -471,12 +590,11 @@ export function exchangeRackTiles(game: GameState, tileIds: string[]): GameState
     ...drawnTiles,
   ];
 
-  return {
+  return passTurn({
     ...game,
     players: game.players.map((player, index) =>
       index === game.currentPlayerIndex ? { ...player, rack: nextRack } : player
     ),
-    currentPlayerIndex: (game.currentPlayerIndex + 1) % game.players.length,
     tileBag: nextTileBag,
-  };
+  });
 }

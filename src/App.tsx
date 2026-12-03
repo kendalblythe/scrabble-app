@@ -23,6 +23,7 @@ import {
   normalizeGameState,
   PLAYER_COUNTS,
   type PlayerCount,
+  passTurn,
   placeTileOnBoard,
   reorderRackTile,
   returnAllPendingTilesToRack,
@@ -64,6 +65,13 @@ function App() {
       game.pendingTileIds.includes(tile.id)
   )?.tile.id;
   const blankTilePickerId = selectedBlankTileId ?? unassignedBlankTileId ?? null;
+  const highestScore = game ? Math.max(...game.players.map(({ score }) => score)) : null;
+  const winningPlayers =
+    game?.gameOver && highestScore !== null
+      ? game.players.filter((player) => player.score === highestScore)
+      : [];
+  const gameResultHeading =
+    winningPlayers.length === 1 ? `Player ${winningPlayers[0].id} wins!` : "It's a tie!";
 
   const startGame = () => {
     const currentGame = createNewGame(playerCount);
@@ -161,6 +169,20 @@ function App() {
     setGame(nextGame);
   };
 
+  const handlePassTurn = () => {
+    if (!game) {
+      return;
+    }
+
+    const nextGame = passTurn(game);
+    if (!nextGame) {
+      return;
+    }
+
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
+    setGame(nextGame);
+  };
+
   const handleReturnAllTiles = () => {
     if (!game) {
       return;
@@ -184,6 +206,16 @@ function App() {
     setGame(null);
   };
 
+  const startAnotherGame = () => {
+    if (!game || !isPlayerCount(game.players.length)) {
+      return;
+    }
+
+    const nextGame = createNewGame(game.players.length);
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
+    setGame(nextGame);
+  };
+
   return (
     <main
       className={
@@ -201,18 +233,21 @@ function App() {
               className="flex min-w-0 justify-center gap-1 max-sm:justify-start"
             >
               {game.players.map((player, index) => {
-                const isCurrentPlayer = index === game.currentPlayerIndex;
+                const isCurrentPlayer = !game.gameOver && index === game.currentPlayerIndex;
+                const isWinner = game.gameOver !== null && player.score === highestScore;
 
                 return (
                   <li
                     aria-current={isCurrentPlayer ? 'true' : undefined}
                     aria-label={`Player ${player.id}, ${player.score} points${
                       isCurrentPlayer ? ', current player' : ''
-                    }`}
+                    }${isWinner ? ', winner' : ''}`}
                     className={`flex min-w-0 items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-sm ${
-                      isCurrentPlayer
-                        ? 'border-[#765050] bg-[#f2eaea] font-semibold text-[#765050]'
-                        : 'border-[#d9d3c4] bg-white/70 text-[#665b5b]'
+                      isWinner
+                        ? 'border-green-700 bg-green-50 font-semibold text-green-800 ring-1 ring-green-700'
+                        : isCurrentPlayer
+                          ? 'border-[#765050] bg-[#f2eaea] font-semibold text-[#765050]'
+                          : 'border-[#d9d3c4] bg-white/70 text-[#665b5b]'
                     }`}
                     key={player.id}
                   >
@@ -223,10 +258,14 @@ function App() {
               })}
             </ol>
             <Button
-              className="cursor-pointer rounded-lg border border-[#765050] px-2 py-1 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050]"
-              onPress={quitGame}
+              className={`cursor-pointer rounded-lg border px-2 py-1 text-sm font-semibold outline-none transition focus-visible:ring-2 ${
+                game.gameOver
+                  ? 'border-green-700 bg-green-700 text-white hover:bg-green-800 focus-visible:ring-green-700'
+                  : 'border-[#765050] text-[#765050] hover:bg-[#f2eaea] focus-visible:ring-[#765050]'
+              }`}
+              onPress={game.gameOver ? startAnotherGame : quitGame}
             >
-              Quit game
+              {game.gameOver ? 'New game' : 'Quit game'}
             </Button>
           </header>
           <div className="game-board-container flex min-h-0 min-w-0 items-center justify-center">
@@ -239,18 +278,35 @@ function App() {
               onBlankTileClick={handleBlankTileClick}
             />
           </div>
-          <Rack
-            playerId={game.players[game.currentPlayerIndex].id}
-            tiles={game.players[game.currentPlayerIndex].rack}
-            onRackDrop={handleRackDrop}
-            onTileDrop={handleTileDrop}
-            turnScore={turnResult?.score ?? null}
-            onSubmitTurn={handleSubmitTurn}
-            hasPendingTiles={game.pendingTileIds.length > 0}
-            onReturnTiles={handleReturnAllTiles}
-            tileBagCount={game.tileBag.length}
-            onExchangeTiles={handleExchangeTiles}
-          />
+          {game.gameOver ? (
+            <section
+              aria-label="Game result"
+              className="game-rack-panel flex flex-wrap items-center justify-center gap-3 text-center"
+            >
+              <div>
+                <h2 className="text-lg font-semibold text-green-800">{gameResultHeading}</h2>
+                <p className="text-sm text-[#665b5b]">
+                  {game.gameOver.reason === 'went-out'
+                    ? 'A player used all their tiles with the bag empty.'
+                    : 'The game ended after six consecutive scoreless turns.'}
+                </p>
+              </div>
+            </section>
+          ) : (
+            <Rack
+              playerId={game.players[game.currentPlayerIndex].id}
+              tiles={game.players[game.currentPlayerIndex].rack}
+              onRackDrop={handleRackDrop}
+              onTileDrop={handleTileDrop}
+              turnScore={turnResult?.score ?? null}
+              onSubmitTurn={handleSubmitTurn}
+              onPassTurn={handlePassTurn}
+              hasPendingTiles={game.pendingTileIds.length > 0}
+              onReturnTiles={handleReturnAllTiles}
+              tileBagCount={game.tileBag.length}
+              onExchangeTiles={handleExchangeTiles}
+            />
+          )}
         </>
       ) : (
         <section className="setup-layout grid justify-items-center gap-3">
