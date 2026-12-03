@@ -31,6 +31,7 @@ describe('Rack component', () => {
 
   it('uses compact action labels and keeps the play score preview visible', () => {
     const onShuffle = vi.fn();
+    const onFindWords = vi.fn();
     render(
       <Rack
         playerId={1}
@@ -46,6 +47,7 @@ describe('Rack component', () => {
         tileBagCount={20}
         onExchangeTiles={vi.fn()}
         onShuffle={onShuffle}
+        onFindWords={onFindWords}
       />
     );
 
@@ -58,14 +60,24 @@ describe('Rack component', () => {
       screen.getByRole('button', { name: 'Return all placed tiles to rack' }).textContent
     ).toBe('Return');
     expect(screen.getByRole('button', { name: 'Exchange tiles' }).textContent).toBe('Exchange');
-    expect(
-      within(screen.getByRole('region', { name: 'P1' }))
-        .getAllByRole('button')
-        .map((button) => button.textContent)
-    ).toEqual(['Play', 'Return', 'Pass', 'Exchange', 'Shuffle']);
+    const rackRegion = within(screen.getByRole('region', { name: 'P1' }));
+    expect(rackRegion.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Play',
+      'Return',
+      'Pass',
+      'Exchange',
+      'Shuffle',
+      'Help',
+    ]);
+    const shuffleButton = rackRegion.getByRole('button', { name: 'Shuffle rack' });
+    const helpButton = rackRegion.getByRole('button', { name: 'Find words from rack' });
+    expect(shuffleButton.parentElement).toBe(helpButton.parentElement);
+    expect(shuffleButton.parentElement?.className).toContain('max-sm:basis-full');
     fireEvent.click(screen.getByRole('button', { name: 'Shuffle rack' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find words from rack' }));
 
     expect(onShuffle).toHaveBeenCalledOnce();
+    expect(onFindWords).toHaveBeenCalledOnce();
   });
 
   it('keeps its height when empty', () => {

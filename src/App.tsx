@@ -30,7 +30,12 @@ import {
   returnPendingTileToRack,
   shuffleCurrentRack,
 } from './game';
-import { evaluatePendingTurn, submitTurn } from './scrabbleRules';
+import {
+  evaluatePendingTurn,
+  findRackWords,
+  submitTurn,
+  type RackWordSearchResult,
+} from './scrabbleRules';
 
 function readCurrentGame(): GameState | null {
   const serializedGame = localStorage.getItem(GAME_STORAGE_KEY);
@@ -58,6 +63,7 @@ function App() {
   const [game, setGame] = useState<GameState | null>(readCurrentGame);
   const [selectedBlankTileId, setSelectedBlankTileId] = useState<string | null>(null);
   const [playerCount, setPlayerCount] = useState<PlayerCount>(2);
+  const [rackWordResults, setRackWordResults] = useState<RackWordSearchResult | null>(null);
   const turnResult = game ? evaluatePendingTurn(game) : null;
   const unassignedBlankTileId = game?.placedTiles.find(
     ({ tile, assignedLetter }) =>
@@ -198,6 +204,14 @@ function App() {
     setGame(nextGame);
   };
 
+  const handleFindRackWords = () => {
+    if (!game) {
+      return;
+    }
+
+    setRackWordResults(findRackWords(game.players[game.currentPlayerIndex].rack));
+  };
+
   const handleReturnAllTiles = () => {
     if (!game) {
       return;
@@ -307,6 +321,7 @@ function App() {
               onSubmitTurn={handleSubmitTurn}
               onPassTurn={handlePassTurn}
               onShuffle={handleShuffleRack}
+              onFindWords={handleFindRackWords}
               hasPendingTiles={game.pendingTileIds.length > 0}
               onReturnTiles={handleReturnAllTiles}
               tileBagCount={game.tileBag.length}
@@ -389,6 +404,54 @@ function App() {
                 </Button>
               ))}
             </div>
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+      <ModalOverlay
+        className="fixed inset-0 z-20 grid place-items-center bg-black/35 p-3 backdrop-blur-[2px]"
+        isDismissable
+        isOpen={rackWordResults !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) {
+            setRackWordResults(null);
+          }
+        }}
+      >
+        <Modal className="w-full max-w-sm">
+          <Dialog className="max-h-[85vh] overflow-hidden rounded-2xl border border-[#d9d3c4] bg-[#fffefa] p-6 shadow-[0_20px_46px_rgba(47,47,47,0.2)]">
+            <Heading className="text-xl font-semibold text-[#765050]" slot="title">
+              Words from your rack
+            </Heading>
+            <p className="mt-2 text-sm text-[#665b5b]">
+              Showing {rackWordResults?.matches.length ?? 0} of {rackWordResults?.totalMatches ?? 0}{' '}
+              matching words.
+            </p>
+            <p className="mt-1 text-xs text-[#665b5b]">
+              Ranked by length, then rack points. Board bonuses aren&apos;t included.
+            </p>
+            {rackWordResults?.matches.length ? (
+              <ol
+                aria-label="Matching words"
+                className="mt-3 max-h-[55vh] divide-y divide-[#d9d3c4] overflow-y-auto rounded-lg border border-[#d9d3c4]"
+              >
+                {rackWordResults.matches.map(({ word, points }) => (
+                  <li className="flex items-center justify-between px-3 py-2" key={word}>
+                    <span className="font-semibold uppercase text-[#765050]">{word}</span>
+                    <span className="text-sm text-[#665b5b]">{points} pts</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-4 rounded-lg bg-[#f2eaea] p-3 text-sm text-[#665b5b]">
+                No words can be made from your rack.
+              </p>
+            )}
+            <Button
+              className="mt-5 w-full rounded-xl border border-[#765050] px-4 py-2 font-semibold text-[#765050] outline-none hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050]"
+              onPress={() => setRackWordResults(null)}
+            >
+              Close
+            </Button>
           </Dialog>
         </Modal>
       </ModalOverlay>

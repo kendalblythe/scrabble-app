@@ -7,7 +7,7 @@ import {
   placeTileOnBoard,
   type TileLetter,
 } from './game';
-import { evaluatePendingTurn, submitTurn } from './scrabbleRules';
+import { evaluatePendingTurn, findRackWords, submitTurn } from './scrabbleRules';
 
 type FixedTile = {
   letter: Exclude<TileLetter, 'blank'>;
@@ -222,6 +222,45 @@ describe('evaluatePendingTurn', () => {
       4
     );
     expect(evaluatePendingTurn(bingo)).toEqual({ words: ['jumping'], score: 88 });
+  });
+});
+
+describe('findRackWords', () => {
+  it('limits results to the top 20, ordered by length, points, and alphabetically', () => {
+    const result = findRackWords([
+      { id: 'A-0', letter: 'A', points: 1 },
+      { id: 'E-0', letter: 'E', points: 1 },
+      { id: 'R-0', letter: 'R', points: 1 },
+      { id: 'S-0', letter: 'S', points: 1 },
+      { id: 'T-0', letter: 'T', points: 1 },
+      { id: 'L-0', letter: 'L', points: 1 },
+      { id: 'N-0', letter: 'N', points: 1 },
+    ]);
+
+    expect(result.totalMatches).toBeGreaterThan(20);
+    expect(result.matches).toHaveLength(20);
+    for (let index = 1; index < result.matches.length; index += 1) {
+      const previous = result.matches[index - 1];
+      const current = result.matches[index];
+      const isOrdered =
+        previous.word.length > current.word.length ||
+        (previous.word.length === current.word.length &&
+          (previous.points > current.points ||
+            (previous.points === current.points && previous.word <= current.word)));
+
+      expect(isOrdered).toBe(true);
+    }
+  });
+
+  it('uses blank tiles as wildcards and counts them as zero points', () => {
+    const result = findRackWords([
+      { id: 'C-0', letter: 'C', points: 3 },
+      { id: 'A-0', letter: 'A', points: 1 },
+      { id: 'T-0', letter: 'T', points: 1 },
+      { id: 'blank-0', letter: 'blank', points: 0 },
+    ]);
+
+    expect(result.matches).toContainEqual({ word: 'cats', points: 5 });
   });
 });
 

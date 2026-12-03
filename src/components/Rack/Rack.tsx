@@ -13,6 +13,7 @@ type RackProps = {
   onSubmitTurn?: () => void;
   onPassTurn?: () => void;
   onShuffle?: () => void;
+  onFindWords?: () => void;
   hasPendingTiles?: boolean;
   onReturnTiles?: () => void;
   tileBagCount?: number;
@@ -28,6 +29,7 @@ function Rack({
   onSubmitTurn,
   onPassTurn,
   onShuffle,
+  onFindWords,
   hasPendingTiles,
   onReturnTiles,
   tileBagCount = 0,
@@ -106,7 +108,7 @@ function Rack({
     <>
       <section
         aria-label={`P${playerId}`}
-        className="game-rack-panel flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[max-content_max-content] max-sm:justify-start sm:justify-center"
+        className="game-rack-panel flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)] max-sm:justify-start sm:justify-center"
       >
         <h2 className="text-base font-semibold text-[#765050]">P{playerId}</h2>
         <ul
@@ -190,8 +192,13 @@ function Rack({
             </li>
           ))}
         </ul>
-        {(onSubmitTurn || onPassTurn || onReturnTiles || onExchangeTiles || onShuffle) && (
-          <div className="flex flex-col items-start gap-2 max-sm:col-start-2">
+        {(onSubmitTurn ||
+          onPassTurn ||
+          onReturnTiles ||
+          onExchangeTiles ||
+          onShuffle ||
+          onFindWords) && (
+          <div className="flex min-w-0 flex-col items-start gap-2 max-sm:col-start-2 max-sm:w-full">
             {isSelectingExchange ? (
               <>
                 <p aria-live="polite" className="text-sm text-[#665b5b]">
@@ -217,7 +224,7 @@ function Rack({
                 </div>
               </>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
                 {onSubmitTurn && (
                   <div className="flex items-center gap-1">
                     <Button
@@ -275,15 +282,28 @@ function Rack({
                     Exchange
                   </Button>
                 )}
-                {onShuffle && (
-                  <Button
-                    aria-label="Shuffle rack"
-                    className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                    isDisabled={tiles.length < 2}
-                    onPress={onShuffle}
-                  >
-                    Shuffle
-                  </Button>
+                {(onShuffle || onFindWords) && (
+                  <div className="contents max-sm:flex max-sm:basis-full max-sm:items-center max-sm:gap-2">
+                    {onShuffle && (
+                      <Button
+                        aria-label="Shuffle rack"
+                        className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                        isDisabled={tiles.length < 2}
+                        onPress={onShuffle}
+                      >
+                        Shuffle
+                      </Button>
+                    )}
+                    {onFindWords && (
+                      <Button
+                        aria-label="Find words from rack"
+                        className="shrink-0 rounded-lg border border-[#765050] px-2 py-2 text-sm font-semibold text-[#765050] outline-none transition hover:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050] focus-visible:ring-offset-2"
+                        onPress={onFindWords}
+                      >
+                        Help
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
             )}

@@ -130,6 +130,25 @@ describe('App', () => {
     expect(savedGame.players[0].score).toBe(game.players[0].score);
   });
 
+  it('shows the 20 longest rack words and the total match count', async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify(gameWithRackLetters(['A', 'E', 'R', 'S', 'T', 'L', 'N']))
+    );
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Words from your rack' })).toBeTruthy();
+    expect(within(dialog).getByText(/^Showing 20 of \d+ matching words\.$/)).toBeTruthy();
+    expect(within(dialog).getByRole('list', { name: 'Matching words' }).children).toHaveLength(20);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('requires a letter choice for a blank tile before validating the word', async () => {
     localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['blank', 'T'])));
     render(<App />);

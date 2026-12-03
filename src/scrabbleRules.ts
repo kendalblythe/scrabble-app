@@ -7,6 +7,7 @@ import {
   type PlacedTile,
   RACK_SIZE,
   SCORELESS_TURN_LIMIT,
+  type Tile,
 } from './game';
 
 type Direction = 'horizontal' | 'vertical';
@@ -21,13 +22,86 @@ export type TurnResult = {
   score: number;
 };
 
+export type RackWordMatch = {
+  word: string;
+  points: number;
+};
+
+export type RackWordSearchResult = {
+  matches: RackWordMatch[];
+  totalMatches: number;
+};
+
 const dictionary = new Set(wordList.trim().split(/\s+/));
+const MAX_RACK_WORD_RESULTS = 20;
 const premiumSquares = new Map(
   BOARD_SQUARES.filter(({ bonus }) => bonus !== undefined).map(({ row, column, bonus }) => [
     `${row}-${column}`,
     bonus,
   ])
 );
+
+export function findRackWords(rack: Tile[]): RackWordSearchResult {
+  const rackLetterCounts = new Uint8Array(26);
+  const rackLetterPoints = new Uint8Array(26);
+  let blankCount = 0;
+  for (const tile of rack) {
+    if (tile.letter === 'blank') {
+      blankCount += 1;
+      continue;
+    }
+
+    const letterIndex = tile.letter.charCodeAt(0) - 65;
+    rackLetterCounts[letterIndex] += 1;
+    rackLetterPoints[letterIndex] = tile.points;
+  }
+
+  const matches: RackWordMatch[] = [];
+  for (const word of dictionary) {
+    if (word.length > rack.length) {
+      continue;
+    }
+
+    const usedLetterCounts = new Uint8Array(26);
+    let blanksNeeded = 0;
+    let points = 0;
+    let matchesRack = true;
+    for (const letter of word) {
+      const letterIndex = letter.charCodeAt(0) - 97;
+      if (letterIndex < 0 || letterIndex >= 26) {
+        matchesRack = false;
+        break;
+      }
+
+      if (usedLetterCounts[letterIndex] < rackLetterCounts[letterIndex]) {
+        usedLetterCounts[letterIndex] += 1;
+        points += rackLetterPoints[letterIndex];
+      } else {
+        blanksNeeded += 1;
+        if (blanksNeeded > blankCount) {
+          matchesRack = false;
+          break;
+        }
+      }
+    }
+
+    if (matchesRack) {
+      matches.push({ word, points });
+    }
+  }
+
+  matches.sort(
+    (first, second) =>
+      second.word.length - first.word.length ||
+      second.points - first.points ||
+      (first.word < second.word ? -1 : first.word > second.word ? 1 : 0)
+  );
+
+  return {
+    matches: matches.slice(0, MAX_RACK_WORD_RESULTS),
+    totalMatches: matches.length,
+  };
+}
 
 function squareKey(row: number, column: number) {
   return `${row}-${column}`;
