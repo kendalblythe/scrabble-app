@@ -91,9 +91,9 @@ function Board({
       className={`aspect-square ${sizeClass} border border-[#765050] bg-[#252525] p-0.5 shadow-[0_20px_46px_rgba(47,47,47,0.13),0_3px_8px_rgba(47,47,47,0.09)]`}
     >
       <table className="block size-full" aria-label="Scrabble game board">
-        <tbody className="grid size-full grid-rows-[repeat(15,minmax(0,1fr))] gap-px bg-[#252525]">
+        <tbody className="grid size-full grid-rows-15 gap-px bg-[#252525]">
           {BOARD_SQUARES.filter(({ column }) => column === 0).map(({ row }) => (
-            <tr className="grid min-h-0 grid-cols-[repeat(15,minmax(0,1fr))] gap-px" key={row}>
+            <tr className="grid min-h-0 grid-cols-15 gap-px" key={row}>
               {BOARD_SQUARES.slice(row * BOARD_SIZE, (row + 1) * BOARD_SIZE).map(
                 ({ row, column, bonus }) => {
                   const placement = placementsBySquare.get(`${row}-${column}`);

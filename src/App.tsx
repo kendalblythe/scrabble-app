@@ -206,16 +206,6 @@ function App() {
     setGame(null);
   };
 
-  const startAnotherGame = () => {
-    if (!game || !isPlayerCount(game.players.length)) {
-      return;
-    }
-
-    const nextGame = createNewGame(game.players.length);
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
-  };
-
   return (
     <main
       className={
@@ -226,7 +216,7 @@ function App() {
     >
       {game ? (
         <>
-          <header className="game-header grid w-full max-w-[var(--game-board-size)] grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-self-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_auto]">
+          <header className="game-header grid w-full max-w-(--game-board-size) grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-self-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_auto]">
             <h1 className="text-lg font-semibold text-[#765050] max-sm:col-span-2">Scrabble</h1>
             <ol
               aria-label="Scores"
@@ -263,7 +253,7 @@ function App() {
                   ? 'border-green-700 bg-green-700 text-white hover:bg-green-800 focus-visible:ring-green-700'
                   : 'border-[#765050] text-[#765050] hover:bg-[#f2eaea] focus-visible:ring-[#765050]'
               }`}
-              onPress={game.gameOver ? startAnotherGame : quitGame}
+              onPress={quitGame}
             >
               {game.gameOver ? 'New game' : 'Quit game'}
             </Button>
@@ -338,12 +328,12 @@ function App() {
             >
               {PLAYER_COUNTS.map((count) => (
                 <Radio
-                  className="group flex cursor-pointer items-center gap-3 rounded-xl border border-[#d9d3c4] p-3 text-[#765050] outline-none transition data-[selected]:border-[#765050] data-[selected]:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050]"
+                  className="group flex cursor-pointer items-center gap-3 rounded-xl border border-[#d9d3c4] p-3 text-[#765050] outline-none transition data-selected:border-[#765050] data-selected:bg-[#f2eaea] focus-visible:ring-2 focus-visible:ring-[#765050]"
                   key={count}
                   value={String(count)}
                 >
-                  <span className="grid size-5 place-items-center rounded-full border border-[#ab9999] group-data-[selected]:border-[#765050]">
-                    <span className="size-2.5 rounded-full bg-[#765050] opacity-0 group-data-[selected]:opacity-100" />
+                  <span className="grid size-5 place-items-center rounded-full border border-[#ab9999] group-data-selected:border-[#765050]">
+                    <span className="size-2.5 rounded-full bg-[#765050] opacity-0 group-data-selected:opacity-100" />
                   </span>
                   {count} players
                 </Radio>

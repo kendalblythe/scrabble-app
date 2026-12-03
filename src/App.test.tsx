@@ -438,7 +438,7 @@ describe('App', () => {
   });
 
   it('ends after six passes, deducts rack points, and highlights tied winners', async () => {
-    const game = createNewGame(2);
+    const game = createNewGame(3);
     const tiedGame: GameState = {
       ...game,
       players: game.players.map((player) => ({
@@ -457,6 +457,7 @@ describe('App', () => {
     expect(screen.getByRole('region', { name: 'Game result' })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: 'Player 1, 0 points, winner' })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: 'Player 2, 0 points, winner' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Player 3, 0 points, winner' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New game' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Quit game' })).toBeNull();
     expect(
@@ -467,7 +468,14 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'New game' }));
 
     expect(screen.queryByRole('region', { name: 'Game result' })).toBeNull();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '3 players' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Pass turn' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Scores' }).children).toHaveLength(3);
     expect(
       screen.getByRole('listitem', { name: 'Player 1, 0 points, current player' })
     ).toBeTruthy();
