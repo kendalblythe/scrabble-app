@@ -25,6 +25,7 @@ export type TurnResult = {
 export type RackWordMatch = {
   word: string;
   points: number;
+  blankLetterIndices: number[];
 };
 
 export type RackWordSearchResult = {
@@ -34,6 +35,7 @@ export type RackWordSearchResult = {
 
 const dictionary = new Set(wordList.trim().split(/\s+/));
 const MAX_RACK_WORD_RESULTS = 20;
+const BINGO_BONUS = 50;
 const premiumSquares = new Map(
   BOARD_SQUARES.filter(({ bonus }) => bonus !== undefined).map(({ row, column, bonus }) => [
     `${row}-${column}`,
@@ -44,6 +46,7 @@ const premiumSquares = new Map(
 export function findRackWords(rack: Tile[]): RackWordSearchResult {
   const rackLetterCounts = new Uint8Array(26);
   const rackLetterPoints = new Uint8Array(26);
+  const assignedBlankCounts = new Uint8Array(26);
   let blankCount = 0;
   for (const tile of rack) {
     if (tile.letter === 'blank') {
@@ -52,8 +55,12 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
     }
 
     const letterIndex = tile.letter.charCodeAt(0) - 65;
-    rackLetterCounts[letterIndex] += 1;
-    rackLetterPoints[letterIndex] = tile.points;
+    if (tile.points === 0) {
+      assignedBlankCounts[letterIndex] += 1;
+    } else {
+      rackLetterCounts[letterIndex] += 1;
+      rackLetterPoints[letterIndex] = tile.points;
+    }
   }
 
   const matches: RackWordMatch[] = [];
@@ -63,10 +70,12 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
     }
 
     const usedLetterCounts = new Uint8Array(26);
+    const usedAssignedBlankCounts = new Uint8Array(26);
+    const blankLetterIndices: number[] = [];
     let blanksNeeded = 0;
     let points = 0;
     let matchesRack = true;
-    for (const letter of word) {
+    for (const [letterIndexInWord, letter] of [...word].entries()) {
       const letterIndex = letter.charCodeAt(0) - 97;
       if (letterIndex < 0 || letterIndex >= 26) {
         matchesRack = false;
@@ -76,17 +85,25 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
       if (usedLetterCounts[letterIndex] < rackLetterCounts[letterIndex]) {
         usedLetterCounts[letterIndex] += 1;
         points += rackLetterPoints[letterIndex];
+      } else if (usedAssignedBlankCounts[letterIndex] < assignedBlankCounts[letterIndex]) {
+        usedAssignedBlankCounts[letterIndex] += 1;
+        blankLetterIndices.push(letterIndexInWord);
       } else {
         blanksNeeded += 1;
         if (blanksNeeded > blankCount) {
           matchesRack = false;
           break;
         }
+        blankLetterIndices.push(letterIndexInWord);
       }
     }
 
     if (matchesRack) {
-      matches.push({ word, points });
+      matches.push({
+        word,
+        points: points + (word.length === RACK_SIZE ? BINGO_BONUS : 0),
+        blankLetterIndices,
+      });
     }
   }
 
@@ -289,7 +306,7 @@ export function evaluatePendingTurn(game: GameState): TurnResult | null {
   }
 
   if (pendingTiles.length === RACK_SIZE) {
-    score += 50;
+    score += BINGO_BONUS;
   }
 
   return { words, score };

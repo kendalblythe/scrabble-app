@@ -43,6 +43,12 @@ function gameWithRackLetters(letters: TileLetter[]): GameState {
   };
 }
 
+function getWordRow(dialog: HTMLElement, word: string): HTMLLIElement | undefined {
+  return [
+    ...within(dialog).getByRole('list', { name: 'Matching words' }).querySelectorAll('li'),
+  ].find((item) => item.textContent?.startsWith(word));
+}
+
 describe('App', () => {
   it('enables valid plays and ends the turn with the correct score', async () => {
     localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['C', 'A', 'T'])));
@@ -140,13 +146,74 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
 
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('heading', { name: 'Words from your rack' })).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Words from your tiles' })).toBeTruthy();
     expect(within(dialog).getByText(/^Showing 20 of \d+ matching words\.$/)).toBeTruthy();
     expect(within(dialog).getByRole('list', { name: 'Matching words' }).children).toHaveLength(20);
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the bingo bonus in the score for a seven-letter rack word', async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify(gameWithRackLetters(['J', 'U', 'M', 'P', 'I', 'N', 'G']))
+    );
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(getWordRow(dialog, 'jumping')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'jumping69 pts'
+    );
+  });
+
+  it('shows letters supplied by blank tiles in bold', async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify(gameWithRackLetters(['J', 'U', 'M', 'P', 'I', 'N', 'blank']))
+    );
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
+
+    const dialog = screen.getByRole('dialog');
+    const wordRow = getWordRow(dialog, 'jumping');
+    expect(wordRow?.querySelector('strong')?.textContent).toBe('g');
+  });
+
+  it('includes pending board tiles when finding words from the rack', async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify(gameWithRackLetters(['J', 'U', 'M', 'P', 'I', 'N', 'G']))
+    );
+    render(<App />);
+
+    const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
+    let draggedTileId = '';
+    const dataTransfer = {
+      effectAllowed: 'none',
+      getData: () => draggedTileId,
+      setData: (_format: string, value: string) => {
+        draggedTileId = value;
+      },
+      setDragImage: () => {},
+    };
+    fireEvent.dragStart(within(rack).getByRole('listitem', { name: 'J, 8 points' }), {
+      dataTransfer,
+    });
+    fireEvent.drop(screen.getByRole('cell', { name: 'Row 8, column 8, center start' }), {
+      dataTransfer,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(getWordRow(dialog, 'jumping')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'jumping69 pts'
+    );
   });
 
   it('requires a letter choice for a blank tile before validating the word', async () => {

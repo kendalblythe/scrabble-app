@@ -226,6 +226,24 @@ describe('evaluatePendingTurn', () => {
 });
 
 describe('findRackWords', () => {
+  it('includes the 50-point bingo bonus for seven-letter words', () => {
+    const result = findRackWords([
+      { id: 'J-0', letter: 'J', points: 8 },
+      { id: 'U-0', letter: 'U', points: 1 },
+      { id: 'M-0', letter: 'M', points: 3 },
+      { id: 'P-0', letter: 'P', points: 3 },
+      { id: 'I-0', letter: 'I', points: 1 },
+      { id: 'N-0', letter: 'N', points: 1 },
+      { id: 'G-0', letter: 'G', points: 2 },
+    ]);
+
+    expect(result.matches).toContainEqual({
+      word: 'jumping',
+      points: 69,
+      blankLetterIndices: [],
+    });
+  });
+
   it('limits results to the top 20, ordered by length, points, and alphabetically', () => {
     const result = findRackWords([
       { id: 'A-0', letter: 'A', points: 1 },
@@ -260,7 +278,25 @@ describe('findRackWords', () => {
       { id: 'blank-0', letter: 'blank', points: 0 },
     ]);
 
-    expect(result.matches).toContainEqual({ word: 'cats', points: 5 });
+    expect(result.matches).toContainEqual({
+      word: 'cats',
+      points: 5,
+      blankLetterIndices: [3],
+    });
+  });
+
+  it('identifies an assigned blank as the letter it represents', () => {
+    const result = findRackWords([
+      { id: 'blank-0', letter: 'C', points: 0 },
+      { id: 'A-0', letter: 'A', points: 1 },
+      { id: 'T-0', letter: 'T', points: 1 },
+    ]);
+
+    expect(result.matches).toContainEqual({
+      word: 'cat',
+      points: 2,
+      blankLetterIndices: [0],
+    });
   });
 });
 

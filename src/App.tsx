@@ -209,7 +209,18 @@ function App() {
       return;
     }
 
-    setRackWordResults(findRackWords(game.players[game.currentPlayerIndex].rack));
+    const pendingTileIds = new Set(game.pendingTileIds);
+    const pendingTiles = game.placedTiles
+      .filter(({ tile }) => pendingTileIds.has(tile.id))
+      .map(({ tile, assignedLetter }) =>
+        tile.letter === 'blank' && assignedLetter !== undefined
+          ? { ...tile, letter: assignedLetter }
+          : tile
+      );
+
+    setRackWordResults(
+      findRackWords([...game.players[game.currentPlayerIndex].rack, ...pendingTiles])
+    );
   };
 
   const handleReturnAllTiles = () => {
@@ -420,23 +431,32 @@ function App() {
         <Modal className="w-full max-w-sm">
           <Dialog className="max-h-[85vh] overflow-hidden rounded-2xl border border-[#d9d3c4] bg-[#fffefa] p-6 shadow-[0_20px_46px_rgba(47,47,47,0.2)]">
             <Heading className="text-xl font-semibold text-[#765050]" slot="title">
-              Words from your rack
+              Words from your tiles
             </Heading>
             <p className="mt-2 text-sm text-[#665b5b]">
               Showing {rackWordResults?.matches.length ?? 0} of {rackWordResults?.totalMatches ?? 0}{' '}
               matching words.
             </p>
             <p className="mt-1 text-xs text-[#665b5b]">
-              Ranked by length, then rack points. Board bonuses aren&apos;t included.
+              Ranked by length, then score. Letters in bold use blanks. Includes the 50-point bingo
+              bonus; board bonuses aren&apos;t included.
             </p>
             {rackWordResults?.matches.length ? (
               <ol
                 aria-label="Matching words"
                 className="mt-3 max-h-[55vh] divide-y divide-[#d9d3c4] overflow-y-auto rounded-lg border border-[#d9d3c4]"
               >
-                {rackWordResults.matches.map(({ word, points }) => (
+                {rackWordResults.matches.map(({ word, points, blankLetterIndices }) => (
                   <li className="flex items-center justify-between px-3 py-2" key={word}>
-                    <span className="font-semibold uppercase text-[#765050]">{word}</span>
+                    <span className="font-semibold uppercase text-[#765050]">
+                      {[...word].map((letter, index) =>
+                        blankLetterIndices.includes(index) ? (
+                          <strong key={index}>{letter}</strong>
+                        ) : (
+                          <span key={index}>{letter}</span>
+                        )
+                      )}
+                    </span>
                     <span className="text-sm text-[#665b5b]">{points} pts</span>
                   </li>
                 ))}
