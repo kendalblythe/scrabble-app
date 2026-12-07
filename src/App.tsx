@@ -295,7 +295,7 @@ function App() {
               }`}
               onPress={quitGame}
             >
-              {game.gameOver ? 'New game' : 'Quit game'}
+              {game.gameOver ? 'New game' : 'Quit'}
             </Button>
           </header>
           <div className="game-board-container flex min-h-0 min-w-0 items-center justify-center">

@@ -567,7 +567,7 @@ describe('App', () => {
     expect(screen.getByRole('listitem', { name: 'Player 2, 0 points, winner' })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: 'Player 3, 0 points, winner' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New game' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Quit game' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quit' })).toBeNull();
     expect(
       within(screen.getByRole('region', { name: 'Game result' })).queryByRole('button')
     ).toBeNull();
@@ -640,7 +640,7 @@ describe('App', () => {
     expect(screen.getByRole('list', { name: 'Scores' }).children).toHaveLength(4);
     expect(screen.getByRole('heading', { name: 'P1' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Quit game' }));
+    await user.click(screen.getByRole('button', { name: 'Quit' }));
 
     expect(localStorage.getItem(GAME_STORAGE_KEY)).toBeNull();
     expect(screen.getByRole('dialog')).toBeTruthy();
