@@ -37,28 +37,6 @@ import {
   type RackWordSearchResult,
 } from './scrabbleRules';
 
-function readCurrentGame(): GameState | null {
-  const serializedGame = localStorage.getItem(GAME_STORAGE_KEY);
-  if (!serializedGame) {
-    return null;
-  }
-
-  try {
-    const parsedGame: unknown = JSON.parse(serializedGame);
-    const game = normalizeGameState(parsedGame);
-    if (game) {
-      return game;
-    }
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) {
-      throw error;
-    }
-  }
-
-  localStorage.removeItem(GAME_STORAGE_KEY);
-  return null;
-}
-
 function App() {
   const [game, setGame] = useState<GameState | null>(readCurrentGame);
   const [selectedBlankTileId, setSelectedBlankTileId] = useState<string | null>(null);
@@ -449,13 +427,7 @@ function App() {
                 {rackWordResults.matches.map(({ word, points, blankLetterIndices }) => (
                   <li className="flex items-center justify-between px-3 py-2" key={word}>
                     <span className="font-semibold uppercase text-[#765050]">
-                      {[...word].map((letter, index) =>
-                        blankLetterIndices.includes(index) ? (
-                          <strong key={index}>{letter}</strong>
-                        ) : (
-                          <span key={index}>{letter}</span>
-                        )
-                      )}
+                      {renderRackWordLetters(word, blankLetterIndices)}
                     </span>
                     <span className="text-sm text-[#665b5b]">{points} pts</span>
                   </li>
@@ -477,6 +449,51 @@ function App() {
       </ModalOverlay>
     </main>
   );
+}
+
+/** Reads the saved game, removing persisted data that cannot be normalized. */
+function readCurrentGame(): GameState | null {
+  const serializedGame = localStorage.getItem(GAME_STORAGE_KEY);
+  if (!serializedGame) {
+    return null;
+  }
+
+  try {
+    const parsedGame: unknown = JSON.parse(serializedGame);
+    const game = normalizeGameState(parsedGame);
+    if (game) {
+      return game;
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+  }
+
+  localStorage.removeItem(GAME_STORAGE_KEY);
+  return null;
+}
+
+/** Renders each rack-word letter and emphasizes letters supplied by blank tiles. */
+function renderRackWordLetters(word: string, blankLetterIndices: number[]) {
+  const blankPositions = new Set(blankLetterIndices);
+  const letterOccurrences = new Map<string, number>();
+  let position = 0;
+
+  return [...word].map((letter) => {
+    const occurrence = letterOccurrences.get(letter) ?? 0;
+    letterOccurrences.set(letter, occurrence + 1);
+
+    const isBlank = blankPositions.has(position);
+    position += 1;
+    const key = `${isBlank ? 'blank' : 'tile'}-${letter}-${occurrence}`;
+
+    return isBlank ? (
+      <strong key={key}>{letter}</strong>
+    ) : (
+      <span key={key}>{letter}</span>
+    );
+  });
 }
 
 export default App;
