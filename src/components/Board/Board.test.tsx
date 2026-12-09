@@ -159,4 +159,49 @@ describe('Board component', () => {
     expect(onRackDrop).toHaveBeenCalledWith('A-0', 'B-0', true);
     expect(container.querySelector('[data-board-drag-preview]')).toBeNull();
   });
+
+  it('moves an assigned blank with a touch pointer', () => {
+    const onTileDrop = vi.fn();
+    const tile = { id: 'blank-0', letter: 'blank' as const, points: 0 };
+    const { container } = render(
+      <Board
+        placedTiles={[{ row: 1, column: 1, tile, assignedLetter: 'A' }]}
+        pendingTileIds={[tile.id]}
+        onTileDrop={onTileDrop}
+        onBlankTileClick={() => {}}
+      />
+    );
+    const sourceButton = screen.getByRole('button', { name: 'Change blank letter from A' });
+    const targetCell = screen.getByRole('cell', { name: 'Row 2, column 3' });
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: () => targetCell,
+    });
+    sourceButton.addEventListener('pointerdown', (event) => event.stopPropagation(), {
+      once: true,
+    });
+
+    fireEvent.pointerDown(sourceButton, {
+      pointerId: 3,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(window, {
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 30,
+      clientY: 10,
+    });
+    fireEvent.pointerUp(window, {
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 30,
+      clientY: 10,
+    });
+
+    expect(onTileDrop).toHaveBeenCalledWith(tile.id, 1, 2);
+    expect(container.querySelector('[data-board-drag-preview]')).toBeNull();
+  });
 });

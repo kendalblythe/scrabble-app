@@ -21,6 +21,9 @@ body {
   min-height: 100vh;
   margin: 0;
   background: radial-gradient(ellipse at 50% 40%, rgb(255 255 255 / 62%), transparent 58%), #f5f2ea;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .game-layout {

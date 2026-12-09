@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import type { PlacedTile } from '../../game';
 import usePointerTileDrag from '../../hooks/usePointerTileDrag';
@@ -16,6 +16,7 @@ const bonusClasses: Record<Bonus, string> = {
 
 const squareLayoutClasses =
   'grid size-full min-h-0 min-w-0 place-items-center font-bold tracking-[0.02em]';
+const doubleTapDelay = 300;
 
 type BoardProps = {
   fitPlayerPanels?: boolean;
@@ -34,6 +35,7 @@ function Board({
   onRackDrop,
   onBlankTileClick,
 }: BoardProps) {
+  const lastBlankTap = useRef<{ tileId: string; time: number } | null>(null);
   const [draggedTile, setDraggedTile] = useState<{
     placement: PlacedTile;
     x: number;
@@ -162,7 +164,7 @@ function Board({
                         event.dataTransfer.setDragImage(transparentImage, 0, 0);
                         setDraggedTile({ placement, x: event.clientX, y: event.clientY });
                       }}
-                      onPointerDown={(event) => {
+                      onPointerDownCapture={(event) => {
                         if (canMoveTile && placement) {
                           pointerDrag.startDrag(placement.tile.id, event);
                         }
@@ -198,7 +200,22 @@ function Board({
                               className="grid size-full min-h-0 min-w-0 place-items-center border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#765050]"
                               onDoubleClick={() => onBlankTileClick(placement.tile.id)}
                               onPress={(event) => {
-                                if (event.pointerType !== 'mouse') {
+                                if (event.pointerType === 'touch') {
+                                  const now = Date.now();
+                                  const previousTap = lastBlankTap.current;
+                                  if (
+                                    previousTap?.tileId === placement.tile.id &&
+                                    now - previousTap.time <= doubleTapDelay
+                                  ) {
+                                    lastBlankTap.current = null;
+                                    onBlankTileClick(placement.tile.id);
+                                  } else {
+                                    lastBlankTap.current = {
+                                      tileId: placement.tile.id,
+                                      time: now,
+                                    };
+                                  }
+                                } else if (event.pointerType !== 'mouse') {
                                   onBlankTileClick(placement.tile.id);
                                 }
                               }}

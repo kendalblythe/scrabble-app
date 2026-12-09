@@ -276,6 +276,14 @@ describe('App', () => {
       },
       { keys: '[/TouchA]' },
     ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.pointer([
+      {
+        keys: '[TouchA>]',
+        target: screen.getByRole('button', { name: 'Change blank letter from B' }),
+      },
+      { keys: '[/TouchA]' },
+    ]);
     expect(screen.getByRole('dialog')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Use blank as A' }));
 
