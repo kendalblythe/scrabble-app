@@ -19,7 +19,10 @@ beforeEach(() => {
   user = userEvent.setup();
 });
 
-function gameWithRackLetters(letters: TileLetter[]): GameState {
+function gameWithRackLetters(
+  letters: TileLetter[],
+  excludedRackFillLetters: TileLetter[] = []
+): GameState {
   const game = createNewGame(2);
   const availableTiles = [...game.players.flatMap(({ rack }) => rack), ...game.tileBag];
   const rackTiles = letters.map((letter) => {
@@ -30,8 +33,14 @@ function gameWithRackLetters(letters: TileLetter[]): GameState {
 
     return availableTiles.splice(tileIndex, 1)[0];
   });
-  const currentRack = [...rackTiles, ...availableTiles.splice(0, 7 - rackTiles.length)];
-  const nextRack = availableTiles.splice(0, 7);
+  const rackFillTiles = availableTiles.filter(
+    ({ letter }) => !excludedRackFillLetters.includes(letter)
+  );
+  const rackFill = rackFillTiles.splice(0, 7 - rackTiles.length);
+  const rackFillIds = new Set(rackFill.map(({ id }) => id));
+  const remainingTiles = availableTiles.filter(({ id }) => !rackFillIds.has(id));
+  const currentRack = [...rackTiles, ...rackFill];
+  const nextRack = remainingTiles.splice(0, 7);
 
   return {
     ...game,
@@ -39,7 +48,7 @@ function gameWithRackLetters(letters: TileLetter[]): GameState {
       { ...game.players[0], rack: currentRack },
       { ...game.players[1], rack: nextRack },
     ],
-    tileBag: availableTiles,
+    tileBag: remainingTiles,
   };
 }
 
@@ -136,7 +145,7 @@ describe('App', () => {
     expect(savedGame.players[0].score).toBe(game.players[0].score);
   });
 
-  it('shows the 20 longest rack words and the total match count', async () => {
+  it('shows the highest-scoring rack words and can include board tiles', async () => {
     localStorage.setItem(
       GAME_STORAGE_KEY,
       JSON.stringify(gameWithRackLetters(['A', 'E', 'R', 'S', 'T', 'L', 'N']))
@@ -149,6 +158,8 @@ describe('App', () => {
     expect(within(dialog).getByRole('heading', { name: 'Words from your tiles' })).toBeTruthy();
     expect(within(dialog).getByText(/^Showing 20 of \d+ matching words\.$/)).toBeTruthy();
     expect(within(dialog).getByRole('list', { name: 'Matching words' }).children).toHaveLength(20);
+    await user.click(within(dialog).getByRole('button', { name: 'Include board tiles' }));
+    expect(within(dialog).getByRole('heading', { name: 'Words from rack and board' })).toBeTruthy();
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
 
@@ -217,7 +228,10 @@ describe('App', () => {
   });
 
   it('requires a letter choice for a blank tile before validating the word', async () => {
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(gameWithRackLetters(['blank', 'T'])));
+    const game = gameWithRackLetters(['blank', 'T'], ['blank']);
+    const blanks = game.players[0].rack.filter(({ letter }) => letter === 'blank');
+    expect(blanks).toHaveLength(1);
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(game));
     render(<App />);
 
     const rack = within(screen.getByRole('region', { name: 'P1' })).getByRole('list');
@@ -230,7 +244,10 @@ describe('App', () => {
       },
       setDragImage: () => {},
     };
-    const blankTile = within(rack).getByRole('listitem', { name: 'Blank tile, 0 points' });
+    const blankTile = rack.querySelector<HTMLElement>(`[data-rack-tile-id="${blanks[0].id}"]`);
+    if (!blankTile) {
+      throw new Error('Expected the requested blank tile to be in the rack.');
+    }
     fireEvent.dragStart(blankTile, { dataTransfer });
     fireEvent.drop(screen.getByRole('cell', { name: 'Row 8, column 8, center start' }), {
       dataTransfer,

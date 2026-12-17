@@ -7,7 +7,12 @@ import {
   placeTileOnBoard,
   type TileLetter,
 } from './game';
-import { evaluatePendingTurn, findRackWords, submitTurn } from './scrabbleRules';
+import {
+  evaluatePendingTurn,
+  findBoardAndRackWords,
+  findRackWords,
+  submitTurn,
+} from './scrabbleRules';
 
 type FixedTile = {
   letter: Exclude<TileLetter, 'blank'>;
@@ -297,6 +302,89 @@ describe('findRackWords', () => {
       points: 2,
       blankLetterIndices: [0],
     });
+  });
+});
+
+describe('findBoardAndRackWords', () => {
+  it('includes letter premiums for newly placed rack tiles', () => {
+    const result = findBoardAndRackWords(
+      [
+        { row: 7, column: 1, tile: { id: 'C-0', letter: 'C', points: 3 } },
+        { row: 7, column: 2, tile: { id: 'A-0', letter: 'A', points: 1 } },
+      ],
+      [{ id: 'T-0', letter: 'T', points: 1 }]
+    );
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'cat',
+        points: 6,
+      })
+    );
+  });
+
+  it('adds valid crossing-word scores to the main-word score', () => {
+    const result = findBoardAndRackWords(
+      [
+        { row: 7, column: 6, tile: { id: 'C-0', letter: 'C', points: 3 } },
+        { row: 7, column: 7, tile: { id: 'A-0', letter: 'A', points: 1 } },
+        { row: 6, column: 8, tile: { id: 'A-1', letter: 'A', points: 1 } },
+      ],
+      [{ id: 'T-0', letter: 'T', points: 1 }]
+    );
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'cat',
+        points: 7,
+      })
+    );
+  });
+
+  it('does not assemble a word across incompatible board coordinates', () => {
+    const boardTiles = [
+      { row: 5, column: 9, tile: { id: 'X-0', letter: 'X' as const, points: 8 } },
+      { row: 7, column: 0, tile: { id: 'E-0', letter: 'E' as const, points: 1 } },
+      { row: 7, column: 1, tile: { id: 'R-0', letter: 'R' as const, points: 1 } },
+      { row: 7, column: 4, tile: { id: 'A-0', letter: 'A' as const, points: 1 } },
+      { row: 7, column: 8, tile: { id: 'N-0', letter: 'N' as const, points: 1 } },
+      { row: 7, column: 10, tile: { id: 'A-1', letter: 'A' as const, points: 1 } },
+      { row: 7, column: 11, tile: { id: 'E-1', letter: 'E' as const, points: 1 } },
+      { row: 5, column: 8, tile: { id: 'N-1', letter: 'N' as const, points: 1 } },
+      { row: 5, column: 10, tile: { id: 'T-0', letter: 'T' as const, points: 1 } },
+    ];
+    const rack = [
+      { id: 'I-0', letter: 'I' as const, points: 1 },
+      { id: 'U-0', letter: 'U' as const, points: 1 },
+      { id: 'F-0', letter: 'F' as const, points: 4 },
+      { id: 'O-0', letter: 'O' as const, points: 1 },
+      { id: 'N-0', letter: 'N' as const, points: 1 },
+      { id: 'U-1', letter: 'U' as const, points: 1 },
+      { id: 'D-0', letter: 'D' as const, points: 2 },
+    ];
+
+    const result = findBoardAndRackWords(boardTiles, rack);
+    expect(result.matches.some(({ word }) => word === 'exemplification')).toBe(false);
+  });
+
+  it('finds dictionary words that combine existing board tiles with rack tiles', () => {
+    const result = findBoardAndRackWords(
+      [
+        { row: 7, column: 6, tile: { id: 'C-0', letter: 'C', points: 3 } },
+        { row: 7, column: 7, tile: { id: 'A-0', letter: 'A', points: 1 } },
+        { row: 7, column: 8, tile: { id: 'T-0', letter: 'T', points: 1 } },
+      ],
+      [{ id: 'S-0', letter: 'S', points: 1 }]
+    );
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'cats',
+        points: 6,
+        blankLetterIndices: [],
+        boardLetterIndices: [0, 1, 2],
+      })
+    );
   });
 });
 
