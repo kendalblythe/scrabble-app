@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../game';
-import { findBoardAndRackWords, findRackWords, type RackWordSearchResult } from '../scrabbleRules';
+import { findRackWords, type RackWordSearchResult } from '../scrabbleRules';
 
 type HelpResultCache = {
   signature: string;
@@ -59,10 +59,77 @@ function getHelpTiles(game: GameState) {
 export function useHelpWords(game: GameState | null) {
   const [results, setResults] = useState<RackWordSearchResult | null>(null);
   const [includeBoardTiles, setIncludeBoardTiles] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const cache = useRef<HelpResultCache | null>(null);
+  const computationId = useRef(0);
+  const worker = useRef<Worker | null>(null);
+  const requestSignatures = useRef(new Map<number, string>());
+  const activeWorkerRequestId = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      computationId.current += 1;
+      requestSignatures.current.clear();
+      worker.current?.terminate();
+    };
+  }, []);
+
+  const stopWorker = () => {
+    requestSignatures.current.clear();
+    activeWorkerRequestId.current = null;
+    worker.current?.terminate();
+    worker.current = null;
+  };
+
+  const handleWorkerFailure = (requestId: number | null) => {
+    if (requestId === null || computationId.current !== requestId) return;
+    stopWorker();
+    setIsLoading(false);
+    setError('Board word search could not finish. Please try again.');
+  };
+
+  const getWorker = () => {
+    if (worker.current) return worker.current;
+
+    const nextWorker = new Worker(new URL('../helpWords.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    nextWorker.onmessage = (
+      event: MessageEvent<{
+        requestId: number;
+        rack: RackWordSearchResult;
+        board: RackWordSearchResult;
+      }>
+    ) => {
+      const { requestId, rack, board } = event.data;
+      if (computationId.current !== requestId) return;
+
+      const signature = requestSignatures.current.get(requestId);
+      requestSignatures.current.delete(requestId);
+      if (signature) cache.current = { signature, rack, board };
+      activeWorkerRequestId.current = null;
+      setIncludeBoardTiles(true);
+      setResults(board);
+      setIsLoading(false);
+    };
+    nextWorker.onerror = (event) => {
+      event.preventDefault();
+      handleWorkerFailure(activeWorkerRequestId.current);
+    };
+    nextWorker.onmessageerror = () => {
+      handleWorkerFailure(activeWorkerRequestId.current);
+    };
+    worker.current = nextWorker;
+    return nextWorker;
+  };
 
   const openRackOnly = () => {
     if (!game) return;
+    computationId.current += 1;
+    stopWorker();
+    setIsLoading(false);
+    setError(null);
     const signature = getHelpSignature(game);
     if (cache.current?.signature !== signature) cache.current = null;
     const { rackTiles } = getHelpTiles(game);
@@ -74,28 +141,58 @@ export function useHelpWords(game: GameState | null) {
 
   const includeBoard = () => {
     if (!game) return;
+    const requestId = ++computationId.current;
     const signature = getHelpSignature(game);
     if (cache.current?.signature !== signature) cache.current = null;
     const { rackTiles, fixedBoardTiles } = getHelpTiles(game);
-    const rack = cache.current?.rack ?? findRackWords(rackTiles);
-    if (!cache.current) cache.current = { signature, rack };
 
-    if (fixedBoardTiles.length === 0) {
+    if (cache.current?.board) {
       setIncludeBoardTiles(true);
-      setResults(rack);
+      setResults(cache.current.board);
+      setIsLoading(false);
+      setError(null);
       return;
     }
 
-    const board = cache.current.board ?? findBoardAndRackWords(fixedBoardTiles, rackTiles);
-    if (!cache.current.board) cache.current.board = board;
-    setIncludeBoardTiles(true);
-    setResults(board);
+    if (fixedBoardTiles.length === 0) {
+      const rack = cache.current?.rack ?? findRackWords(rackTiles);
+      if (!cache.current) cache.current = { signature, rack };
+      setIncludeBoardTiles(true);
+      setResults(rack);
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+
+    setError(null);
+    setIsLoading(true);
+    requestSignatures.current.set(requestId, signature);
+    activeWorkerRequestId.current = requestId;
+    try {
+      getWorker().postMessage({ requestId, boardTiles: fixedBoardTiles, rackTiles });
+    } catch {
+      handleWorkerFailure(requestId);
+    }
   };
 
   const close = () => {
+    computationId.current += 1;
+    requestSignatures.current.clear();
+    stopWorker();
+    setIsLoading(false);
+    setError(null);
     setResults(null);
     setIncludeBoardTiles(false);
   };
 
-  return { results, includeBoardTiles, openRackOnly, includeBoard, rackOnly: openRackOnly, close };
+  return {
+    results,
+    includeBoardTiles,
+    isLoading,
+    error,
+    openRackOnly,
+    includeBoard,
+    rackOnly: openRackOnly,
+    close,
+  };
 }

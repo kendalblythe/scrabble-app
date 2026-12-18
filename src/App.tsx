@@ -245,6 +245,8 @@ function App() {
       <HelpDialog
         results={helpWords.results}
         includeBoardTiles={helpWords.includeBoardTiles}
+        isLoading={helpWords.isLoading}
+        error={helpWords.error}
         onIncludeBoardTiles={helpWords.includeBoard}
         onRackOnly={helpWords.rackOnly}
         onClose={helpWords.close}

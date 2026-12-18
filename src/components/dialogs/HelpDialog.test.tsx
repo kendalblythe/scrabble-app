@@ -65,4 +65,45 @@ describe('HelpDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Rack only' }));
     expect(onRackOnly).toHaveBeenCalledOnce();
   });
+
+  it('shows a busy indicator while board words are being calculated', () => {
+    render(
+      <HelpDialog
+        results={rackResults}
+        includeBoardTiles={false}
+        isLoading
+        onIncludeBoardTiles={vi.fn()}
+        onRackOnly={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('status').textContent).toContain(
+      'Finding words from the rack and board'
+    );
+    expect(
+      (within(dialog).getByRole('button', { name: 'Finding words…' }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
+  it('shows a recoverable error when board word calculation fails', () => {
+    render(
+      <HelpDialog
+        results={rackResults}
+        includeBoardTiles={false}
+        error="Board word search could not finish. Please try again."
+        onIncludeBoardTiles={vi.fn()}
+        onRackOnly={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('alert').textContent).toContain('Please try again');
+    expect(
+      (within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Include board tiles',
+      }) as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
 });

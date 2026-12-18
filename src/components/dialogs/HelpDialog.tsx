@@ -4,6 +4,8 @@ import type { RackWordMatch, RackWordSearchResult } from '../../scrabbleRules';
 type HelpDialogProps = {
   results: RackWordSearchResult | null;
   includeBoardTiles: boolean;
+  isLoading?: boolean;
+  error?: string | null;
   onIncludeBoardTiles: () => void;
   onRackOnly: () => void;
   onClose: () => void;
@@ -46,6 +48,8 @@ function renderWord(match: RackWordMatch) {
 export default function HelpDialog({
   results,
   includeBoardTiles,
+  isLoading = false,
+  error = null,
   onIncludeBoardTiles,
   onRackOnly,
   onClose,
@@ -67,6 +71,27 @@ export default function HelpDialog({
           <p className="mt-2 text-sm text-[#665b5b] landscape:mt-1 landscape:text-xs">
             Showing {results?.matches.length ?? 0} of {results?.totalMatches ?? 0} matching words.
           </p>
+          {isLoading && (
+            <p
+              aria-live="polite"
+              role="status"
+              className="mt-3 flex items-center gap-2 rounded-lg bg-[#f2eaea] p-3 text-sm font-semibold text-[#765050]"
+            >
+              <span
+                aria-hidden="true"
+                className="h-4 w-4 animate-spin rounded-full border-2 border-[#765050]/30 border-t-[#765050]"
+              />
+              Finding words from the rack and board…
+            </p>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="mt-3 rounded-lg bg-[#f2eaea] p-3 text-sm font-semibold text-[#8a2858]"
+            >
+              {error}
+            </p>
+          )}
           <p className="mt-1 text-xs text-[#665b5b] landscape:hidden">
             Ranked by score. Letters in bold use blanks. Bingos: {results?.bingoCount ?? 0}.
             Includes the 50-point bingo bonus and board letter/word premiums.
@@ -112,9 +137,10 @@ export default function HelpDialog({
             {!includeBoardTiles ? (
               <Button
                 className="w-full rounded-xl bg-[#765050] px-4 py-2 font-semibold text-white outline-none hover:bg-[#624141] focus-visible:ring-2 focus-visible:ring-[#765050]"
+                isDisabled={isLoading}
                 onPress={onIncludeBoardTiles}
               >
-                Include board tiles
+                {isLoading ? 'Finding words…' : 'Include board tiles'}
               </Button>
             ) : (
               <Button
