@@ -22,6 +22,7 @@ export type TurnResult = {
   score: number;
 };
 
+/** A ranked rack or board/rack word and the tile positions that affect its display. */
 export type RackWordMatch = {
   word: string;
   points: number;
@@ -30,6 +31,7 @@ export type RackWordMatch = {
   boardBlankLetterIndices?: number[];
 };
 
+/** Aggregate results for a rack-word search. */
 export type RackWordSearchResult = {
   matches: RackWordMatch[];
   totalMatches: number;
@@ -46,6 +48,7 @@ const premiumSquares = new Map(
   ])
 );
 
+/** Finds dictionary words that can be formed entirely from the supplied rack. */
 export function findRackWords(rack: Tile[]): RackWordSearchResult {
   const rackLetterCounts = new Uint8Array(26);
   const rackLetterPoints = new Uint8Array(26);
@@ -108,9 +111,7 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
       }
       matches.push({
         word,
-        points:
-          points +
-          (rack.length === RACK_SIZE && word.length === RACK_SIZE ? BINGO_BONUS : 0),
+        points: points + (rack.length === RACK_SIZE && word.length === RACK_SIZE ? BINGO_BONUS : 0),
         blankLetterIndices,
       });
     }
@@ -130,7 +131,15 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
   };
 }
 
-export function findBoardAndRackWords(boardTiles: PlacedTile[], rack: Tile[]): RackWordSearchResult {
+/**
+ * Finds dictionary words that combine rack tiles with fixed board tiles.
+ * Each candidate is scored with its main-word premiums and valid perpendicular crossings.
+ */
+export function findBoardAndRackWords(
+  boardTiles: PlacedTile[],
+  rack: Tile[]
+): RackWordSearchResult {
+  // Board and rack search setup.
   const boardBySquare = new Map<string, PlacedTile>();
   for (const placedTile of boardTiles) {
     const letter = getLetter(placedTile);
@@ -138,159 +147,272 @@ export function findBoardAndRackWords(boardTiles: PlacedTile[], rack: Tile[]): R
   }
 
   const matchesByWord = new Map<string, RackWordMatch>();
+  const rackLetters = new Set(
+    rack.flatMap((tile) =>
+      tile.letter === 'blank' ? [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] : [tile.letter]
+    )
+  );
+  if (rack.some((tile) => tile.letter === 'blank')) {
+    rackLetters.clear();
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') rackLetters.add(letter);
+  }
+
+  // Locate rack squares that can create valid perpendicular dictionary words.
+  // These "crossing anchors" allow rack-only main words to be considered even
+  // when the candidate word itself contains no existing board tile.
+  const crossingAnchors = new Set<string>();
+  for (const placedTile of boardTiles) {
+    const boardLetter = getLetter(placedTile);
+    if (!boardLetter) continue;
+    for (const rackRow of [placedTile.row - 1, placedTile.row + 1]) {
+      if (rackRow < 0 || rackRow >= 15) continue;
+      const rackColumn = placedTile.column;
+      if (boardBySquare.has(squareKey(rackRow, rackColumn))) continue;
+      for (const rackLetter of rackLetters) {
+        const before: string[] = [];
+        const after: string[] = [];
+        let row = rackRow - 1;
+        let crossingTile = boardBySquare.get(squareKey(row, rackColumn));
+        while (crossingTile) {
+          const crossingLetter = getLetter(crossingTile);
+          if (crossingLetter) before.unshift(crossingLetter.toLowerCase());
+          row -= 1;
+          crossingTile = boardBySquare.get(squareKey(row, rackColumn));
+        }
+        row = rackRow + 1;
+        crossingTile = boardBySquare.get(squareKey(row, rackColumn));
+        while (crossingTile) {
+          const crossingLetter = getLetter(crossingTile);
+          if (crossingLetter) after.push(crossingLetter.toLowerCase());
+          row += 1;
+          crossingTile = boardBySquare.get(squareKey(row, rackColumn));
+        }
+        const crossWord = [...before, rackLetter.toLowerCase(), ...after].join('');
+        if (crossWord.length > 1 && dictionary.has(crossWord)) {
+          crossingAnchors.add(`horizontal:${rackRow}:${rackColumn}:${rackLetter}`);
+        }
+      }
+    }
+    for (const rackColumn of [placedTile.column - 1, placedTile.column + 1]) {
+      if (rackColumn < 0 || rackColumn >= 15) continue;
+      const rackRow = placedTile.row;
+      if (boardBySquare.has(squareKey(rackRow, rackColumn))) continue;
+      for (const rackLetter of rackLetters) {
+        const before: string[] = [];
+        const after: string[] = [];
+        let column = rackColumn - 1;
+        let crossingTile = boardBySquare.get(squareKey(rackRow, column));
+        while (crossingTile) {
+          const crossingLetter = getLetter(crossingTile);
+          if (crossingLetter) before.unshift(crossingLetter.toLowerCase());
+          column -= 1;
+          crossingTile = boardBySquare.get(squareKey(rackRow, column));
+        }
+        column = rackColumn + 1;
+        crossingTile = boardBySquare.get(squareKey(rackRow, column));
+        while (crossingTile) {
+          const crossingLetter = getLetter(crossingTile);
+          if (crossingLetter) after.push(crossingLetter.toLowerCase());
+          column += 1;
+          crossingTile = boardBySquare.get(squareKey(rackRow, column));
+        }
+        const crossWord = [...before, rackLetter.toLowerCase(), ...after].join('');
+        if (crossWord.length > 1 && dictionary.has(crossWord)) {
+          crossingAnchors.add(`vertical:${rackRow}:${rackColumn}:${rackLetter}`);
+        }
+      }
+    }
+  }
   let bingoCount = 0;
+
+  // Dictionary and placement search.
   for (const word of dictionary) {
     if (word.length > boardTiles.length + rack.length) {
       continue;
     }
+
+    const candidates: { direction: Direction; startRow: number; startColumn: number }[] = [];
+    const candidateKeys = new Set<string>();
+    const addCandidate = (direction: Direction, startRow: number, startColumn: number) => {
+      const endRow = startRow + (direction === 'vertical' ? word.length - 1 : 0);
+      const endColumn = startColumn + (direction === 'horizontal' ? word.length - 1 : 0);
+      if (startRow < 0 || startColumn < 0 || endRow >= 15 || endColumn >= 15) return;
+      const key = `${direction}:${startRow}:${startColumn}`;
+      if (!candidateKeys.has(key)) {
+        candidateKeys.add(key);
+        candidates.push({ direction, startRow, startColumn });
+      }
+    };
 
     for (const placedTile of boardTiles) {
       const boardLetter = getLetter(placedTile);
       if (!boardLetter) continue;
       for (let wordIndex = 0; wordIndex < word.length; wordIndex += 1) {
         if (word[wordIndex] !== boardLetter.toLowerCase()) continue;
-        for (const direction of ['horizontal', 'vertical'] as const) {
-          const startRow =
-            direction === 'horizontal' ? placedTile.row : placedTile.row - wordIndex;
-          const startColumn =
-            direction === 'horizontal' ? placedTile.column - wordIndex : placedTile.column;
+        addCandidate('horizontal', placedTile.row, placedTile.column - wordIndex);
+        addCandidate('vertical', placedTile.row - wordIndex, placedTile.column);
+      }
+    }
 
-          if (startRow < 0 || startColumn < 0) continue;
-          const endRow = startRow + (direction === 'vertical' ? word.length - 1 : 0);
-          const endColumn = startColumn + (direction === 'horizontal' ? word.length - 1 : 0);
-          if (endRow >= 15 || endColumn >= 15) continue;
+    for (const anchor of crossingAnchors) {
+      const [direction, rowText, columnText, rackLetter] = anchor.split(':');
+      for (let wordIndex = 0; wordIndex < word.length; wordIndex += 1) {
+        if (word[wordIndex].toUpperCase() !== rackLetter) continue;
+        const rackRow = Number(rowText);
+        const rackColumn = Number(columnText);
+        addCandidate(
+          direction as Direction,
+          direction === 'horizontal' ? rackRow : rackRow - wordIndex,
+          direction === 'horizontal' ? rackColumn - wordIndex : rackColumn
+        );
+      }
+    }
 
-          const rackRemaining = [...rack];
-          const blankLetterIndices: number[] = [];
-          const boardLetterIndices: number[] = [];
-          const boardBlankLetterIndices: number[] = [];
-          let rackTileCount = 0;
-          let boardTileCount = 0;
-          let mainLetterPoints = 0;
-          let mainWordMultiplier = 1;
-          let crossingWordPoints = 0;
-          let valid = true;
+    for (const { direction, startRow, startColumn } of candidates) {
+      // Tile feasibility and premium/crossing scoring for this placement.
+      const endRow = startRow + (direction === 'vertical' ? word.length - 1 : 0);
+      const endColumn = startColumn + (direction === 'horizontal' ? word.length - 1 : 0);
+      const rackRemaining = [...rack];
+      const blankLetterIndices: number[] = [];
+      const boardLetterIndices: number[] = [];
+      const boardBlankLetterIndices: number[] = [];
+      let rackTileCount = 0;
+      let boardTileCount = 0;
+      let mainLetterPoints = 0;
+      let mainWordMultiplier = 1;
+      let crossingWordPoints = 0;
+      let hasPerpendicularBoardConnection = false;
+      let valid = true;
 
-          for (let index = 0; index < word.length; index += 1) {
-            const row = startRow + (direction === 'vertical' ? index : 0);
-            const column = startColumn + (direction === 'horizontal' ? index : 0);
-            const boardTile = boardBySquare.get(squareKey(row, column));
-            const expectedLetter = word[index].toUpperCase();
-
-            if (boardTile) {
-              if (getLetter(boardTile) !== expectedLetter) {
-                valid = false;
-                break;
-              }
-              boardTileCount += 1;
-              mainLetterPoints += boardTile.tile.points;
-              if (boardTile.tile.letter === 'blank') boardBlankLetterIndices.push(index);
-              else boardLetterIndices.push(index);
-            } else {
-              const normalIndex = rackRemaining.findIndex(
-                (tile) => tile.letter !== 'blank' && tile.points > 0 && tile.letter === expectedLetter
-              );
-              const assignedBlankIndex = rackRemaining.findIndex(
-                (tile) => tile.letter !== 'blank' && tile.points === 0 && tile.letter === expectedLetter
-              );
-              const wildcardIndex = rackRemaining.findIndex((tile) => tile.letter === 'blank');
-              const rackIndex =
-                normalIndex >= 0 ? normalIndex : assignedBlankIndex >= 0 ? assignedBlankIndex : wildcardIndex;
-              if (rackIndex < 0) {
-                valid = false;
-                break;
-              }
-              const [rackTile] = rackRemaining.splice(rackIndex, 1);
-              rackTileCount += 1;
-              const premium = premiumSquares.get(squareKey(row, column));
-              let rackLetterPoints = rackTile.points;
-              let rackWordMultiplier = 1;
-              if (premium === 'double-letter') rackLetterPoints *= 2;
-              if (premium === 'triple-letter') rackLetterPoints *= 3;
-              if (premium === 'double-word' || premium === 'center') rackWordMultiplier *= 2;
-              if (premium === 'triple-word') rackWordMultiplier *= 3;
-              mainLetterPoints += rackLetterPoints;
-              mainWordMultiplier *= rackWordMultiplier;
-              if (rackTile.letter === 'blank' || rackTile.points === 0) blankLetterIndices.push(index);
-
-              const crossRowStep = direction === 'horizontal' ? 1 : 0;
-              const crossColumnStep = direction === 'horizontal' ? 0 : 1;
-              let crossRow = row - crossRowStep;
-              let crossColumn = column - crossColumnStep;
-              const before: string[] = [];
-              const beforePlacements: PlacedTile[] = [];
-              while (boardBySquare.has(squareKey(crossRow, crossColumn))) {
-                const boardTile = boardBySquare.get(squareKey(crossRow, crossColumn))!;
-                before.unshift(getLetter(boardTile)!.toLowerCase());
-                beforePlacements.unshift(boardTile);
-                crossRow -= crossRowStep;
-                crossColumn -= crossColumnStep;
-              }
-              crossRow = row + crossRowStep;
-              crossColumn = column + crossColumnStep;
-              const after: string[] = [];
-              const afterPlacements: PlacedTile[] = [];
-              while (boardBySquare.has(squareKey(crossRow, crossColumn))) {
-                const boardTile = boardBySquare.get(squareKey(crossRow, crossColumn))!;
-                after.push(getLetter(boardTile)!.toLowerCase());
-                afterPlacements.push(boardTile);
-                crossRow += crossRowStep;
-                crossColumn += crossColumnStep;
-              }
-              const crossWord = [...before, expectedLetter.toLowerCase(), ...after].join('');
-              if (crossWord.length > 1 && !dictionary.has(crossWord)) {
-                valid = false;
-                break;
-              }
-              if (crossWord.length > 1) {
-                let crossingLetterPoints =
-                  rackLetterPoints +
-                  [...beforePlacements, ...afterPlacements].reduce(
-                    (total, placement) => total + placement.tile.points,
-                    0
-                  );
-                crossingLetterPoints *= rackWordMultiplier;
-                crossingWordPoints += crossingLetterPoints;
-              }
-            }
+      for (let index = 0; index < word.length; index += 1) {
+        const row = startRow + (direction === 'vertical' ? index : 0);
+        const column = startColumn + (direction === 'horizontal' ? index : 0);
+        const boardTile = boardBySquare.get(squareKey(row, column));
+        const expectedLetter = word[index].toUpperCase();
+        if (boardTile) {
+          if (getLetter(boardTile) !== expectedLetter) {
+            valid = false;
+            break;
           }
-
-          if (
-            !valid ||
-            boardTileCount === 0 ||
-            rackTileCount === 0 ||
-            boardBySquare.has(
-              squareKey(
-                startRow - (direction === 'vertical' ? 1 : 0),
-                startColumn - (direction === 'horizontal' ? 1 : 0)
-              )
-            ) ||
-            boardBySquare.has(
-              squareKey(endRow + (direction === 'vertical' ? 1 : 0), endColumn + (direction === 'horizontal' ? 1 : 0))
-            )
-          ) {
-            continue;
+          boardTileCount += 1;
+          mainLetterPoints += boardTile.tile.points;
+          if (boardTile.tile.letter === 'blank') boardBlankLetterIndices.push(index);
+          else boardLetterIndices.push(index);
+        } else {
+          const normalIndex = rackRemaining.findIndex(
+            (tile) => tile.letter !== 'blank' && tile.points > 0 && tile.letter === expectedLetter
+          );
+          const assignedBlankIndex = rackRemaining.findIndex(
+            (tile) => tile.letter !== 'blank' && tile.points === 0 && tile.letter === expectedLetter
+          );
+          const wildcardIndex = rackRemaining.findIndex((tile) => tile.letter === 'blank');
+          const rackIndex =
+            normalIndex >= 0
+              ? normalIndex
+              : assignedBlankIndex >= 0
+                ? assignedBlankIndex
+                : wildcardIndex;
+          if (rackIndex < 0) {
+            valid = false;
+            break;
           }
+          const [rackTile] = rackRemaining.splice(rackIndex, 1);
+          rackTileCount += 1;
+          const premium = premiumSquares.get(squareKey(row, column));
+          let rackLetterPoints = rackTile.points;
+          let rackWordMultiplier = 1;
+          if (premium === 'double-letter') rackLetterPoints *= 2;
+          if (premium === 'triple-letter') rackLetterPoints *= 3;
+          if (premium === 'double-word' || premium === 'center') rackWordMultiplier *= 2;
+          if (premium === 'triple-word') rackWordMultiplier *= 3;
+          mainLetterPoints += rackLetterPoints;
+          mainWordMultiplier *= rackWordMultiplier;
+          if (rackTile.letter === 'blank' || rackTile.points === 0) blankLetterIndices.push(index);
 
-          const bingo = rack.length === RACK_SIZE && rackTileCount === RACK_SIZE;
-          if (bingo) bingoCount += 1;
-          const match: RackWordMatch = {
-            word,
-            points:
-              mainLetterPoints * mainWordMultiplier +
-              crossingWordPoints +
-              (bingo ? BINGO_BONUS : 0),
-            blankLetterIndices,
-            ...(boardLetterIndices.length > 0 ? { boardLetterIndices } : {}),
-            ...(boardBlankLetterIndices.length > 0 ? { boardBlankLetterIndices } : {}),
-          };
-          const existing = matchesByWord.get(word);
-          if (!existing || match.points > existing.points) matchesByWord.set(word, match);
+          const crossRowStep = direction === 'horizontal' ? 1 : 0;
+          const crossColumnStep = direction === 'horizontal' ? 0 : 1;
+          let crossRow = row - crossRowStep;
+          let crossColumn = column - crossColumnStep;
+          const before: string[] = [];
+          const beforePlacements: PlacedTile[] = [];
+          let crossingBoardTile = boardBySquare.get(squareKey(crossRow, crossColumn));
+          while (crossingBoardTile) {
+            const crossingLetter = getLetter(crossingBoardTile);
+            if (crossingLetter) before.unshift(crossingLetter.toLowerCase());
+            beforePlacements.unshift(crossingBoardTile);
+            crossRow -= crossRowStep;
+            crossColumn -= crossColumnStep;
+            crossingBoardTile = boardBySquare.get(squareKey(crossRow, crossColumn));
+          }
+          crossRow = row + crossRowStep;
+          crossColumn = column + crossColumnStep;
+          const after: string[] = [];
+          const afterPlacements: PlacedTile[] = [];
+          crossingBoardTile = boardBySquare.get(squareKey(crossRow, crossColumn));
+          while (crossingBoardTile) {
+            const crossingLetter = getLetter(crossingBoardTile);
+            if (crossingLetter) after.push(crossingLetter.toLowerCase());
+            afterPlacements.push(crossingBoardTile);
+            crossRow += crossRowStep;
+            crossColumn += crossColumnStep;
+            crossingBoardTile = boardBySquare.get(squareKey(crossRow, crossColumn));
+          }
+          const crossWord = [...before, expectedLetter.toLowerCase(), ...after].join('');
+          if (crossWord.length > 1 && !dictionary.has(crossWord)) {
+            valid = false;
+            break;
+          }
+          if (crossWord.length > 1) {
+            crossingWordPoints +=
+              (rackLetterPoints +
+                [...beforePlacements, ...afterPlacements].reduce(
+                  (total, placement) => total + placement.tile.points,
+                  0
+                )) *
+              rackWordMultiplier;
+            hasPerpendicularBoardConnection = true;
+          }
         }
       }
+
+      // Reject placements that do not extend from the board or that leave an
+      // occupied tile immediately outside the candidate word.
+      if (
+        !valid ||
+        rackTileCount === 0 ||
+        (boardTileCount === 0 && !hasPerpendicularBoardConnection) ||
+        boardBySquare.has(
+          squareKey(
+            startRow - (direction === 'vertical' ? 1 : 0),
+            startColumn - (direction === 'horizontal' ? 1 : 0)
+          )
+        ) ||
+        boardBySquare.has(
+          squareKey(
+            endRow + (direction === 'vertical' ? 1 : 0),
+            endColumn + (direction === 'horizontal' ? 1 : 0)
+          )
+        )
+      ) {
+        continue;
+      }
+
+      const bingo = rack.length === RACK_SIZE && rackTileCount === RACK_SIZE;
+      if (bingo) bingoCount += 1;
+      const match: RackWordMatch = {
+        word,
+        points:
+          mainLetterPoints * mainWordMultiplier + crossingWordPoints + (bingo ? BINGO_BONUS : 0),
+        blankLetterIndices,
+        ...(boardLetterIndices.length > 0 ? { boardLetterIndices } : {}),
+        ...(boardBlankLetterIndices.length > 0 ? { boardBlankLetterIndices } : {}),
+      };
+      const existing = matchesByWord.get(word);
+      if (!existing || match.points > existing.points) matchesByWord.set(word, match);
     }
   }
 
+  // Rank placements by total score, with deterministic length/alphabetical ties.
   const matches = [...matchesByWord.values()];
   matches.sort(
     (first, second) =>
@@ -306,16 +428,19 @@ export function findBoardAndRackWords(boardTiles: PlacedTile[], rack: Tile[]): R
   };
 }
 
+/** Converts board coordinates to the shared square-key format. */
 function squareKey(row: number, column: number) {
   return `${row}-${column}`;
 }
 
+/** Returns the effective letter for a normal or assigned-blank board tile. */
 function getLetter(placement: PlacedTile): BoardLetter | null {
   return placement.tile.letter === 'blank'
     ? (placement.assignedLetter ?? null)
     : placement.tile.letter;
 }
 
+/** Finds the contiguous horizontal or vertical run containing a placement. */
 function getWordRun(
   tilesBySquare: Map<string, PlacedTile>,
   placement: PlacedTile,
@@ -345,6 +470,7 @@ function getWordRun(
   return { direction, placements };
 }
 
+/** Checks that multi-tile placements are in one line with no gaps. */
 function hasContinuousPlacement(
   pendingTiles: PlacedTile[],
   tilesBySquare: Map<string, PlacedTile>
@@ -378,6 +504,7 @@ function hasContinuousPlacement(
   return true;
 }
 
+/** Collects the horizontal and vertical words formed by a pending turn. */
 function getFormedWords(
   pendingTiles: PlacedTile[],
   tilesBySquare: Map<string, PlacedTile>,
@@ -402,6 +529,7 @@ function getFormedWords(
   return [...runs.values()];
 }
 
+/** Scores a formed word, applying premiums only to newly placed tiles. */
 function getWordScore(placements: PlacedTile[], pendingTileIds: Set<string>): number {
   let wordMultiplier = 1;
   const letterScore = placements.reduce((total, placement) => {
@@ -427,6 +555,10 @@ function getWordScore(placements: PlacedTile[], pendingTileIds: Set<string>): nu
   return letterScore * wordMultiplier;
 }
 
+/**
+ * Validates and scores pending tiles as a turn.
+ * Returns null for disconnected, discontinuous, or dictionary-invalid plays.
+ */
 export function evaluatePendingTurn(game: GameState): TurnResult | null {
   if (game.gameOver || game.pendingTileIds.length === 0) {
     return null;
@@ -498,6 +630,7 @@ export function evaluatePendingTurn(game: GameState): TurnResult | null {
   return { words, score };
 }
 
+/** Applies a valid pending turn to the game and advances to the next player. */
 export function submitTurn(game: GameState): GameState | null {
   if (game.gameOver) {
     return null;

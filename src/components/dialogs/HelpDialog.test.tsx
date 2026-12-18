@@ -101,9 +101,11 @@ describe('HelpDialog', () => {
 
     expect(screen.getByRole('alert').textContent).toContain('Please try again');
     expect(
-      (within(screen.getByRole('dialog')).getByRole('button', {
-        name: 'Include board tiles',
-      }) as HTMLButtonElement).disabled
+      (
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'Include board tiles',
+        }) as HTMLButtonElement
+      ).disabled
     ).toBe(false);
   });
 });

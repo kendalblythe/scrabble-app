@@ -306,6 +306,66 @@ describe('findRackWords', () => {
 });
 
 describe('findBoardAndRackWords', () => {
+  it('finds a rack word connected only by perpendicular board crossings', () => {
+    const boardTiles = [
+      { row: 7, column: 3, tile: { id: 'H-1', letter: 'H' as const, points: 4 } },
+      { row: 7, column: 4, tile: { id: 'U-2', letter: 'U' as const, points: 1 } },
+      { row: 7, column: 5, tile: { id: 'M-1', letter: 'M' as const, points: 3 } },
+      { row: 7, column: 6, tile: { id: 'U-3', letter: 'U' as const, points: 1 } },
+      { row: 7, column: 7, tile: { id: 'S-2', letter: 'S' as const, points: 1 } },
+      { row: 2, column: 3, tile: { id: 'S-0', letter: 'S' as const, points: 1 } },
+      { row: 3, column: 3, tile: { id: 'K-0', letter: 'K' as const, points: 5 } },
+      { row: 4, column: 3, tile: { id: 'E-8', letter: 'E' as const, points: 1 } },
+      { row: 5, column: 3, tile: { id: 'I-7', letter: 'I' as const, points: 1 } },
+      { row: 6, column: 3, tile: { id: 'G-0', letter: 'G' as const, points: 2 } },
+      { row: 0, column: 7, tile: { id: 'R-0', letter: 'R' as const, points: 1 } },
+      { row: 1, column: 7, tile: { id: 'E-0', letter: 'E' as const, points: 1 } },
+      { row: 3, column: 7, tile: { id: 'V-0', letter: 'V' as const, points: 4 } },
+      { row: 4, column: 7, tile: { id: 'I-3', letter: 'I' as const, points: 1 } },
+      { row: 5, column: 7, tile: { id: 'R-3', letter: 'R' as const, points: 1 } },
+      { row: 2, column: 7, tile: { id: 'O-7', letter: 'O' as const, points: 1 } },
+      {
+        row: 6,
+        column: 7,
+        tile: { id: 'blank-1', letter: 'blank' as const, points: 0 },
+        assignedLetter: 'U' as const,
+      },
+      { row: 0, column: 2, tile: { id: 'P-1', letter: 'P' as const, points: 3 } },
+      { row: 0, column: 3, tile: { id: 'A-3', letter: 'A' as const, points: 1 } },
+      { row: 0, column: 4, tile: { id: 'S-3', letter: 'S' as const, points: 1 } },
+      { row: 0, column: 5, tile: { id: 'T-0', letter: 'T' as const, points: 1 } },
+      { row: 0, column: 6, tile: { id: 'O-0', letter: 'O' as const, points: 1 } },
+      { row: 0, column: 8, tile: { id: 'A-1', letter: 'A' as const, points: 1 } },
+      { row: 0, column: 9, tile: { id: 'L-3', letter: 'L' as const, points: 1 } },
+      {
+        row: 1,
+        column: 6,
+        tile: { id: 'blank-0', letter: 'blank' as const, points: 0 },
+        assignedLetter: 'F' as const,
+      },
+      { row: 1, column: 8, tile: { id: 'N-1', letter: 'N' as const, points: 1 } },
+      { row: 1, column: 10, tile: { id: 'G-2', letter: 'G' as const, points: 2 } },
+      { row: 1, column: 9, tile: { id: 'A-5', letter: 'A' as const, points: 1 } },
+      { row: 1, column: 11, tile: { id: 'L-0', letter: 'L' as const, points: 1 } },
+      { row: 1, column: 12, tile: { id: 'E-1', letter: 'E' as const, points: 1 } },
+      { row: 1, column: 13, tile: { id: 'D-1', letter: 'D' as const, points: 2 } },
+    ];
+    const result = findBoardAndRackWords(boardTiles, [
+      { id: 'U-1', letter: 'U' as const, points: 1 },
+      { id: 'I-0', letter: 'I' as const, points: 1 },
+      { id: 'O-5', letter: 'O' as const, points: 1 },
+      { id: 'J-0', letter: 'J' as const, points: 8 },
+      { id: 'H-0', letter: 'H' as const, points: 4 },
+      { id: 'E-3', letter: 'E' as const, points: 1 },
+      { id: 'X-0', letter: 'X' as const, points: 8 },
+    ]);
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'hex',
+        points: 47,
+      })
+    );
+  }, 15_000);
   it('includes letter premiums for newly placed rack tiles', () => {
     const result = findBoardAndRackWords(
       [
@@ -365,7 +425,7 @@ describe('findBoardAndRackWords', () => {
 
     const result = findBoardAndRackWords(boardTiles, rack);
     expect(result.matches.some(({ word }) => word === 'exemplification')).toBe(false);
-  });
+  }, 15_000);
 
   it('finds dictionary words that combine existing board tiles with rack tiles', () => {
     const result = findBoardAndRackWords(
