@@ -16,4 +16,10 @@ describe('BlankTileDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Use blank as Q' }));
     expect(onAssign).toHaveBeenCalledWith('Q');
   });
+
+  it('renders no dialog when closed', () => {
+    render(<BlankTileDialog open={false} onAssign={vi.fn()} />);
+
+    expect(screen.queryByRole('heading', { name: 'Choose a letter for the blank' })).toBeNull();
+  });
 });

@@ -21,9 +21,11 @@ function renderWord(match: RackWordMatch) {
     const occurrence = occurrences.get(letter) ?? 0;
     occurrences.set(letter, occurrence + 1);
     const key = `${letter}-${occurrence}`;
-    if (blankPositions.has(position) || boardBlankPositions.has(position)) {
+    if (blankPositions.has(position)) {
       return (
         <strong
+          role="img"
+          aria-label={`${letter}, blank from current rack`}
           className="rounded bg-[#f5d8e7] px-0.5 text-[#8a2858] ring-1 ring-[#c95a91]"
           key={key}
         >
@@ -31,9 +33,23 @@ function renderWord(match: RackWordMatch) {
         </strong>
       );
     }
+    if (boardBlankPositions.has(position)) {
+      return (
+        <span
+          role="img"
+          aria-label={`${letter}, board blank`}
+          className="rounded bg-[#dcecf7] px-0.5 text-[#285b7a] ring-1 ring-[#78a8c8]"
+          key={key}
+        >
+          {letter}
+        </span>
+      );
+    }
     if (boardPositions.has(position)) {
       return (
         <span
+          role="img"
+          aria-label={`${letter}, board tile`}
           className="rounded bg-[#dcecf7] px-0.5 text-[#285b7a] ring-1 ring-[#78a8c8]"
           key={key}
         >
@@ -93,8 +109,9 @@ export default function HelpDialog({
             </p>
           )}
           <p className="mt-1 text-xs text-[#665b5b] landscape:hidden">
-            Ranked by score. Letters in bold use blanks. Bingos: {results?.bingoCount ?? 0}.
-            Includes the 50-point bingo bonus and board letter/word premiums.
+            Ranked by score. Bold pink letters use blanks from the current rack; blue letters are
+            board tiles, including board blanks. Bingos: {results?.bingoCount ?? 0}. Includes the
+            50-point bingo bonus and board letter/word premiums.
           </p>
           {includeBoardTiles && (
             <p className="mt-2 flex gap-3 text-xs text-[#665b5b] landscape:mt-1">
@@ -108,7 +125,7 @@ export default function HelpDialog({
                 <span className="mr-1 rounded bg-[#f5d8e7] px-1 font-bold text-[#8a2858] ring-1 ring-[#c95a91]">
                   A
                 </span>
-                blank
+                rack blank
               </span>
             </p>
           )}

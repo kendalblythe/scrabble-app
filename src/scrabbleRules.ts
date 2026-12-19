@@ -145,6 +145,15 @@ export function findBoardAndRackWords(
     const letter = getLetter(placedTile);
     if (letter) boardBySquare.set(squareKey(placedTile.row, placedTile.column), placedTile);
   }
+  const boardTilesByLetter = new Map<string, PlacedTile[]>();
+  for (const placedTile of boardTiles) {
+    const letter = getLetter(placedTile);
+    if (!letter) continue;
+    const key = letter.toLowerCase();
+    const letterTiles = boardTilesByLetter.get(key) ?? [];
+    letterTiles.push(placedTile);
+    boardTilesByLetter.set(key, letterTiles);
+  }
 
   const matchesByWord = new Map<string, RackWordMatch>();
   const rackLetters = new Set(
@@ -244,11 +253,8 @@ export function findBoardAndRackWords(
       }
     };
 
-    for (const placedTile of boardTiles) {
-      const boardLetter = getLetter(placedTile);
-      if (!boardLetter) continue;
-      for (let wordIndex = 0; wordIndex < word.length; wordIndex += 1) {
-        if (word[wordIndex] !== boardLetter.toLowerCase()) continue;
+    for (let wordIndex = 0; wordIndex < word.length; wordIndex += 1) {
+      for (const placedTile of boardTilesByLetter.get(word[wordIndex]) ?? []) {
         addCandidate('horizontal', placedTile.row, placedTile.column - wordIndex);
         addCandidate('vertical', placedTile.row - wordIndex, placedTile.column);
       }

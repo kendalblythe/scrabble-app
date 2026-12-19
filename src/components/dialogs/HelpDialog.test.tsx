@@ -46,7 +46,8 @@ describe('HelpDialog', () => {
               word: 'cats',
               points: 6,
               blankLetterIndices: [3],
-              boardLetterIndices: [0, 1],
+              boardLetterIndices: [1],
+              boardBlankLetterIndices: [0],
             },
           ],
           totalMatches: 1,
@@ -62,6 +63,16 @@ describe('HelpDialog', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Words from rack and board' })).toBeTruthy();
     expect(within(dialog).getByText('board tile')).toBeTruthy();
+    const wordItem = within(dialog).getByRole('listitem');
+    expect(within(wordItem).getByLabelText('c, board blank').className).toContain('bg-[#dcecf7]');
+    expect(within(wordItem).getByLabelText('a, board tile').className).toContain('bg-[#dcecf7]');
+    expect(within(wordItem).getByLabelText('s, blank from current rack').tagName).toBe('STRONG');
+    expect(within(wordItem).getByLabelText('s, blank from current rack').className).toContain(
+      'bg-[#f5d8e7]'
+    );
+    expect(
+      within(dialog).getByText(/Bold pink letters use blanks from the current rack/)
+    ).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Rack only' }));
     expect(onRackOnly).toHaveBeenCalledOnce();
   });

@@ -109,6 +109,28 @@ describe('Board component', () => {
     expect(container.querySelector('[data-board-drag-preview]')).toBeNull();
   });
 
+  it('allows a pending assigned blank letter to be changed', () => {
+    const onBlankTileClick = vi.fn();
+    render(
+      <Board
+        fitPlayerPanels
+        placedTiles={[
+          {
+            row: 7,
+            column: 7,
+            tile: { id: 'blank-0', letter: 'blank', points: 0 },
+            assignedLetter: 'Q',
+          },
+        ]}
+        pendingTileIds={['blank-0']}
+        onBlankTileClick={onBlankTileClick}
+      />
+    );
+
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Change blank letter from Q' }));
+    expect(onBlankTileClick).toHaveBeenCalledWith('blank-0');
+  });
+
   it('returns a pending board tile to the rack with a touch pointer', () => {
     const onRackDrop = vi.fn();
     const tile = { id: 'A-0', letter: 'A' as const, points: 1 };
