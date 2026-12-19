@@ -4,22 +4,28 @@ import { findRackWords, type RackWordSearchResult } from '../scrabbleRules';
 
 type HelpResultCache = {
   signature: string;
+  rackSignature: string;
   rack: RackWordSearchResult;
   board?: RackWordSearchResult;
 };
 
+export function getRackSignature(game: GameState): string {
+  const pendingTileIds = new Set(game.pendingTileIds);
+  const pendingTiles = game.placedTiles.filter(({ tile }) => pendingTileIds.has(tile.id));
+  const availableTiles = [
+    ...game.players[game.currentPlayerIndex].rack,
+    ...pendingTiles.map(({ tile }) => tile),
+  ].map(({ letter, points }) => [letter, points]);
+
+  return JSON.stringify(
+    availableTiles.sort((first, second) =>
+      `${first[0]}-${first[1]}`.localeCompare(`${second[0]}-${second[1]}`)
+    )
+  );
+}
+
 export function getHelpSignature(game: GameState): string {
   const pendingTileIds = new Set(game.pendingTileIds);
-  const pendingTiles = game.placedTiles
-    .filter(({ tile }) => pendingTileIds.has(tile.id))
-    .map(({ tile, assignedLetter }) =>
-      tile.letter === 'blank' && assignedLetter !== undefined
-        ? { ...tile, letter: assignedLetter }
-        : tile
-    );
-  const availableTiles = [...game.players[game.currentPlayerIndex].rack, ...pendingTiles].map(
-    ({ letter, points }) => [letter, points]
-  );
   const fixedBoardTiles = game.placedTiles
     .filter(({ tile }) => !pendingTileIds.has(tile.id))
     .map(({ row, column, tile, assignedLetter }) => ({
@@ -31,22 +37,20 @@ export function getHelpSignature(game: GameState): string {
     }));
 
   return JSON.stringify({
-    availableTiles: availableTiles.sort((first, second) =>
-      `${first[0]}-${first[1]}`.localeCompare(`${second[0]}-${second[1]}`)
-    ),
+    rackSignature: getRackSignature(game),
     fixedBoardTiles: fixedBoardTiles.sort(
       (first, second) => first.row - second.row || first.column - second.column
     ),
   });
 }
 
-function getHelpTiles(game: GameState) {
+export function getHelpTiles(game: GameState) {
   const pendingTileIds = new Set(game.pendingTileIds);
   const pendingTiles = game.placedTiles
     .filter(({ tile }) => pendingTileIds.has(tile.id))
     .map(({ tile, assignedLetter }) =>
       tile.letter === 'blank' && assignedLetter !== undefined
-        ? { ...tile, letter: assignedLetter }
+        ? { ...tile, letter: assignedLetter, points: 0 }
         : tile
     );
 
@@ -98,16 +102,17 @@ export function useHelpWords(game: GameState | null) {
     nextWorker.onmessage = (
       event: MessageEvent<{
         requestId: number;
-        rack: RackWordSearchResult;
         board: RackWordSearchResult;
       }>
     ) => {
-      const { requestId, rack, board } = event.data;
+      const { requestId, board } = event.data;
       if (computationId.current !== requestId) return;
 
       const signature = requestSignatures.current.get(requestId);
       requestSignatures.current.delete(requestId);
-      if (signature) cache.current = { signature, rack, board };
+      if (signature && cache.current) {
+        cache.current = { ...cache.current, signature, board };
+      }
       activeWorkerRequestId.current = null;
       setIncludeBoardTiles(true);
       setResults(board);
@@ -131,10 +136,11 @@ export function useHelpWords(game: GameState | null) {
     setIsLoading(false);
     setError(null);
     const signature = getHelpSignature(game);
-    if (cache.current?.signature !== signature) cache.current = null;
+    const rackSignature = getRackSignature(game);
+    if (cache.current?.rackSignature !== rackSignature) cache.current = null;
     const { rackTiles } = getHelpTiles(game);
     const rack = cache.current?.rack ?? findRackWords(rackTiles);
-    if (!cache.current) cache.current = { signature, rack };
+    if (!cache.current) cache.current = { signature, rackSignature, rack };
     setIncludeBoardTiles(false);
     setResults(rack);
   };
@@ -143,7 +149,13 @@ export function useHelpWords(game: GameState | null) {
     if (!game) return;
     const requestId = ++computationId.current;
     const signature = getHelpSignature(game);
-    if (cache.current?.signature !== signature) cache.current = null;
+    const rackSignature = getRackSignature(game);
+    if (cache.current?.rackSignature !== rackSignature) {
+      const { rackTiles } = getHelpTiles(game);
+      cache.current = { signature, rackSignature, rack: findRackWords(rackTiles) };
+    } else if (cache.current.signature !== signature) {
+      cache.current = { ...cache.current, signature, board: undefined };
+    }
     const { rackTiles, fixedBoardTiles } = getHelpTiles(game);
 
     if (cache.current?.board) {
@@ -156,7 +168,7 @@ export function useHelpWords(game: GameState | null) {
 
     if (fixedBoardTiles.length === 0) {
       const rack = cache.current?.rack ?? findRackWords(rackTiles);
-      if (!cache.current) cache.current = { signature, rack };
+      if (!cache.current) cache.current = { signature, rackSignature, rack };
       setIncludeBoardTiles(true);
       setResults(rack);
       setIsLoading(false);

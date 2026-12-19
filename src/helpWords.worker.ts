@@ -1,6 +1,6 @@
 import type { Tile } from './game';
 import type { PlacedTile } from './game';
-import { findBoardAndRackWords, findRackWords } from './scrabbleRules';
+import { findBoardAndRackWords } from './scrabbleRules';
 
 type HelpWordsRequest = {
   requestId: number;
@@ -20,7 +20,6 @@ workerScope.addEventListener('message', (event) => {
   const { requestId, boardTiles, rackTiles } = event.data;
   workerScope.postMessage({
     requestId,
-    rack: findRackWords(rackTiles),
     board: findBoardAndRackWords(boardTiles, rackTiles),
   });
 });

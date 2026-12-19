@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState, Tile } from '../game';
 import type { RackWordSearchResult } from '../scrabbleRules';
-import { getHelpSignature, useHelpWords } from './useHelpWords';
+import { getHelpSignature, getHelpTiles, getRackSignature, useHelpWords } from './useHelpWords';
 
 const tile = (id: string, letter: Tile['letter'], points: number): Tile => ({ id, letter, points });
 
@@ -75,27 +75,52 @@ describe('getHelpSignature', () => {
     expect(getHelpSignature(game)).not.toBe(getHelpSignature(changed));
   });
 
-  it('includes assigned letters for rack and board blanks', () => {
-    const game = gameWithPendingAt(7, 8);
-    const blankRack = tile('blank-rack', 'blank', 0);
-    const blankBoard = tile('blank-board', 'blank', 0);
+  it('ignores pending blank assignments in rack and help signatures', () => {
     const pendingBlank = tile('blank-pending', 'blank', 0);
-    const withBlanks = {
-      ...game,
+    const unassigned = {
+      ...gameWithPendingAt(7, 8),
       players: [
-        { id: 1, score: 0, rack: [blankRack] },
+        { id: 1, score: 0, rack: [] },
         { id: 2, score: 0, rack: [] },
       ],
       placedTiles: [
-        ...game.placedTiles,
-        { row: 8, column: 8, tile: blankBoard, assignedLetter: 'Q' as const },
+        { row: 7, column: 7, tile: tile('A-0', 'A', 1) },
+        { row: 6, column: 6, tile: pendingBlank },
+      ],
+      pendingTileIds: [pendingBlank.id],
+    };
+    const assigned = {
+      ...unassigned,
+      placedTiles: [
+        unassigned.placedTiles[0],
+        { row: 6, column: 6, tile: pendingBlank, assignedLetter: 'Z' as const },
+      ],
+    };
+
+    expect(getRackSignature(unassigned)).toBe(getRackSignature(assigned));
+    expect(getHelpSignature(unassigned)).toBe(getHelpSignature(assigned));
+  });
+
+  it('uses assigned letters for pending blank search tiles', () => {
+    const pendingBlank = tile('blank-pending', 'blank', 0);
+    const game = {
+      ...gameWithPendingAt(7, 8),
+      players: [
+        { id: 1, score: 0, rack: [] },
+        { id: 2, score: 0, rack: [] },
+      ],
+      placedTiles: [
+        { row: 7, column: 7, tile: tile('A-0', 'A', 1) },
         { row: 6, column: 6, tile: pendingBlank, assignedLetter: 'Z' as const },
       ],
       pendingTileIds: [pendingBlank.id],
     };
 
-    expect(getHelpSignature(withBlanks)).toContain('Q');
-    expect(getHelpSignature(withBlanks)).toContain('Z');
+    expect(getHelpTiles(game).rackTiles).toContainEqual({
+      id: 'blank-pending',
+      letter: 'Z',
+      points: 0,
+    });
   });
 });
 
@@ -129,6 +154,55 @@ describe('useHelpWords', () => {
 
     act(() => result.current.includeBoard());
     expect(MockWorker.instances).toHaveLength(1);
+  });
+
+  it('reuses board results after pending-turn edits', () => {
+    const initialGame = gameWithPendingAt(7, 8);
+    const movedGame = {
+      ...initialGame,
+      placedTiles: initialGame.placedTiles.map((placement) =>
+        placement.tile.id === 'C-0' ? { ...placement, row: 8, column: 8 } : placement
+      ),
+    };
+    const { result, rerender } = renderHook(({ game }: { game: GameState }) => useHelpWords(game), {
+      initialProps: { game: initialGame },
+    });
+
+    act(() => result.current.includeBoard());
+    act(() =>
+      MockWorker.instances[0].onmessage?.({
+        data: { requestId: 1, rack: emptyResult, board: emptyResult },
+      } as MessageEvent)
+    );
+
+    rerender({ game: movedGame });
+    act(() => result.current.includeBoard());
+
+    expect(MockWorker.instances).toHaveLength(1);
+  });
+
+  it('recalculates board words after genuine rack or fixed-board changes', () => {
+    const initialGame = gameWithPendingAt(7, 8);
+    const changedRack = {
+      ...initialGame,
+      players: [{ id: 1, score: 0, rack: [tile('D-0', 'D', 2)] }, initialGame.players[1]],
+    };
+    const { result, rerender } = renderHook(({ game }: { game: GameState }) => useHelpWords(game), {
+      initialProps: { game: initialGame },
+    });
+
+    act(() => result.current.includeBoard());
+    act(() =>
+      MockWorker.instances[0].onmessage?.({
+        data: { requestId: 1, rack: emptyResult, board: emptyResult },
+      } as MessageEvent)
+    );
+
+    rerender({ game: changedRack });
+    act(() => result.current.includeBoard());
+
+    expect(MockWorker.instances).toHaveLength(1);
+    expect(MockWorker.instances[0].postMessage).toHaveBeenCalledTimes(2);
   });
 
   it('uses rack results when no fixed board tiles remain', () => {
