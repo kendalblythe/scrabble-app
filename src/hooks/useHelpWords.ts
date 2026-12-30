@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../game';
-import { findRackWords, type RackWordSearchResult } from '../scrabbleRules';
+import { findOpeningRackWords, findRackWords, type RackWordSearchResult } from '../scrabbleRules';
 
 type HelpResultCache = {
   signature: string;
@@ -167,10 +167,12 @@ export function useHelpWords(game: GameState | null) {
     }
 
     if (fixedBoardTiles.length === 0) {
-      const rack = cache.current?.rack ?? findRackWords(rackTiles);
-      if (!cache.current) cache.current = { signature, rackSignature, rack };
+      const board = cache.current?.board ?? findOpeningRackWords(rackTiles);
+      cache.current = cache.current
+        ? { ...cache.current, signature, board }
+        : { signature, rackSignature, rack: findRackWords(rackTiles), board };
       setIncludeBoardTiles(true);
-      setResults(rack);
+      setResults(board);
       setIsLoading(false);
       setError(null);
       return;

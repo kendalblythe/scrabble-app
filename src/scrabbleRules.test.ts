@@ -10,6 +10,7 @@ import {
 import {
   evaluatePendingTurn,
   findBoardAndRackWords,
+  findOpeningRackWords,
   findRackWords,
   submitTurn,
 } from './scrabbleRules';
@@ -302,6 +303,60 @@ describe('findRackWords', () => {
       points: 2,
       blankLetterIndices: [0],
     });
+  });
+});
+
+describe('findOpeningRackWords', () => {
+  it('doubles words on the center star without a double-letter bonus for shorter words', () => {
+    const result = findOpeningRackWords([
+      { id: 'C-0', letter: 'C', points: 3 },
+      { id: 'A-0', letter: 'A', points: 1 },
+      { id: 'T-0', letter: 'T', points: 1 },
+      { id: 'S-0', letter: 'S', points: 1 },
+    ]);
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'cats',
+        points: 12,
+      })
+    );
+  });
+
+  it('applies a reachable double-letter bonus to words of five or more letters', () => {
+    const result = findOpeningRackWords([
+      { id: 'Q-0', letter: 'Q', points: 10 },
+      { id: 'U-0', letter: 'U', points: 1 },
+      { id: 'I-0', letter: 'I', points: 1 },
+      { id: 'T-0', letter: 'T', points: 1 },
+      { id: 'S-0', letter: 'S', points: 1 },
+    ]);
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'quits',
+        points: 48,
+      })
+    );
+  });
+
+  it('preserves the bingo bonus after applying opening premiums', () => {
+    const result = findOpeningRackWords([
+      { id: 'J-0', letter: 'J', points: 8 },
+      { id: 'U-0', letter: 'U', points: 1 },
+      { id: 'M-0', letter: 'M', points: 3 },
+      { id: 'P-0', letter: 'P', points: 3 },
+      { id: 'I-0', letter: 'I', points: 1 },
+      { id: 'N-0', letter: 'N', points: 1 },
+      { id: 'G-0', letter: 'G', points: 2 },
+    ]);
+
+    expect(result.matches).toContainEqual(
+      expect.objectContaining({
+        word: 'jumping',
+        points: 104,
+      })
+    );
   });
 });
 

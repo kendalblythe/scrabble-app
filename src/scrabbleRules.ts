@@ -50,6 +50,39 @@ const premiumSquares = new Map(
 
 /** Finds dictionary words that can be formed entirely from the supplied rack. */
 export function findRackWords(rack: Tile[]): RackWordSearchResult {
+  return findRackWordsWithScoring(rack, (_word, points) => points);
+}
+
+/** Finds opening words scored with the center and reachable double-letter squares. */
+export function findOpeningRackWords(rack: Tile[]): RackWordSearchResult {
+  const tilePointsByLetter = new Map<string, number>(
+    rack
+      .filter((tile) => tile.letter !== 'blank' && tile.points > 0)
+      .map((tile) => [tile.letter, tile.points])
+  );
+
+  return findRackWordsWithScoring(rack, (word, points) => {
+    const bingoBonus = rack.length === RACK_SIZE && word.length === RACK_SIZE ? BINGO_BONUS : 0;
+    let doubleLetterBonus = 0;
+
+    for (let centerIndex = 0; centerIndex < word.length; centerIndex += 1) {
+      for (const doubleLetterIndex of [centerIndex - 4, centerIndex + 4]) {
+        if (doubleLetterIndex < 0 || doubleLetterIndex >= word.length) continue;
+        doubleLetterBonus = Math.max(
+          doubleLetterBonus,
+          tilePointsByLetter.get(word[doubleLetterIndex].toUpperCase()) ?? 0
+        );
+      }
+    }
+
+    return (points - bingoBonus + doubleLetterBonus) * 2 + bingoBonus;
+  });
+}
+
+function findRackWordsWithScoring(
+  rack: Tile[],
+  scoreWord: (word: string, points: number) => number
+): RackWordSearchResult {
   const rackLetterCounts = new Uint8Array(26);
   const rackLetterPoints = new Uint8Array(26);
   const assignedBlankCounts = new Uint8Array(26);
@@ -111,7 +144,10 @@ export function findRackWords(rack: Tile[]): RackWordSearchResult {
       }
       matches.push({
         word,
-        points: points + (rack.length === RACK_SIZE && word.length === RACK_SIZE ? BINGO_BONUS : 0),
+        points: scoreWord(
+          word,
+          points + (rack.length === RACK_SIZE && word.length === RACK_SIZE ? BINGO_BONUS : 0)
+        ),
         blankLetterIndices,
       });
     }

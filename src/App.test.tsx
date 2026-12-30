@@ -181,6 +181,22 @@ describe('App', () => {
     );
   });
 
+  it('scores first-turn rack and board words with opening premiums', async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify(gameWithRackLetters(['J', 'U', 'M', 'P', 'I', 'N', 'G']))
+    );
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Find words from rack' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Include board tiles' }));
+
+    expect(getWordRow(dialog, 'jumping')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'jumping104 pts'
+    );
+  });
+
   it('shows letters supplied by blank tiles in bold', async () => {
     localStorage.setItem(
       GAME_STORAGE_KEY,
