@@ -30,4 +30,20 @@ describe('GameResult', () => {
     expect(screen.getByRole('heading', { name: "It's a tie!" })).toBeTruthy();
     expect(screen.getByText('The game ended after six consecutive scoreless turns.')).toBeTruthy();
   });
+
+  it('announces new individual and total records alongside the winner', () => {
+    render(
+      <GameResult
+        game={game([100, 60], 'went-out')}
+        newRecords={{
+          individualScore: { score: 100, playerIds: [1] },
+          totalScore: 160,
+        }}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Player 1 wins!' })).toBeTruthy();
+    expect(screen.getByText('New individual score record: Player 1 — 100 points')).toBeTruthy();
+    expect(screen.getByText('New total game score record: 160 points')).toBeTruthy();
+  });
 });

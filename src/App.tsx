@@ -24,11 +24,13 @@ import {
   returnPendingTileToRack,
   shuffleCurrentRack,
 } from './game';
+import { GAME_RECORDS_STORAGE_KEY, readGameRecords, updateGameRecords } from './gameRecords';
 import { useHelpWords } from './hooks/useHelpWords';
 import { evaluatePendingTurn, submitTurn } from './scrabbleRules';
 
 function App() {
   const [game, setGame] = useState<GameState | null>(readCurrentGame);
+  const [gameRecords, setGameRecords] = useState(readGameRecords);
   const [selectedBlankTileId, setSelectedBlankTileId] = useState<string | null>(null);
   const [playerCount, setPlayerCount] = useState<PlayerCount>(2);
   const helpWords = useHelpWords(game);
@@ -41,10 +43,20 @@ function App() {
   )?.tile.id;
   const blankTilePickerId = selectedBlankTileId ?? unassignedBlankTileId ?? null;
 
+  const saveGame = (nextGame: GameState) => {
+    if (nextGame.gameOver && !game?.gameOver) {
+      const nextRecords = updateGameRecords(nextGame, gameRecords);
+      localStorage.setItem(GAME_RECORDS_STORAGE_KEY, JSON.stringify(nextRecords));
+      setGameRecords(nextRecords);
+    }
+
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
+    setGame(nextGame);
+  };
+
   const startGame = () => {
     const currentGame = createNewGame(playerCount);
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(currentGame));
-    setGame(currentGame);
+    saveGame(currentGame);
   };
 
   const handleTileDrop = (tileId: string, row: number, column: number) => {
@@ -59,8 +71,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handleRackDrop = (tileId: string, targetTileId: string | null, insertAfter: boolean) => {
@@ -75,8 +86,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handleBlankAssignment = (letter: BoardLetter) => {
@@ -89,9 +99,8 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
+    saveGame(nextGame);
     setSelectedBlankTileId(null);
-    setGame(nextGame);
   };
 
   const handleBlankTileClick = (tileId: string) => {
@@ -119,8 +128,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handleSubmitTurn = () => {
@@ -133,8 +141,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handlePassTurn = () => {
@@ -147,8 +154,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handleShuffleRack = () => {
@@ -161,8 +167,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const handleReturnAllTiles = () => {
@@ -175,8 +180,7 @@ function App() {
       return;
     }
 
-    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(nextGame));
-    setGame(nextGame);
+    saveGame(nextGame);
   };
 
   const quitGame = () => {
@@ -210,7 +214,7 @@ function App() {
             />
           </div>
           {game.gameOver ? (
-            <GameResult game={game} />
+            <GameResult game={game} newRecords={gameRecords?.latestAchievements ?? null} />
           ) : (
             <Rack
               playerId={game.players[game.currentPlayerIndex].id}

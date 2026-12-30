@@ -11,6 +11,7 @@ import {
   TILE_DISTRIBUTION,
   type TileLetter,
 } from './game';
+import { GAME_RECORDS_STORAGE_KEY } from './gameRecords';
 
 afterEach(cleanup);
 let user: ReturnType<typeof userEvent.setup>;
@@ -649,6 +650,48 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Player 1 wins!' })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: /Player 1, \d+ points, winner/ })).toBeTruthy();
     expect(screen.getByRole('listitem', { name: /Player 2, -\d+ points/ })).toBeTruthy();
+  });
+
+  it('tracks new score records across games and restores the end-game announcement', async () => {
+    const game = createNewGame(2);
+    const highScoringGame: GameState = {
+      ...game,
+      players: game.players.map((player, index) => ({
+        ...player,
+        score: index === 0 ? 100_000 : 50_000,
+      })),
+    };
+    localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(highScoringGame));
+    const { unmount } = render(<App />);
+
+    for (let turn = 0; turn < 6; turn += 1) {
+      await user.click(screen.getByRole('button', { name: 'Pass turn' }));
+    }
+
+    expect(screen.getByRole('heading', { name: 'Player 1 wins!' })).toBeTruthy();
+    expect(screen.getByText(/New individual score record: Player 1 — \d+ points/)).toBeTruthy();
+    expect(screen.getByText(/New total game score record: \d+ points/)).toBeTruthy();
+
+    const savedGame: unknown = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) ?? 'null');
+    expect(isGameState(savedGame)).toBe(true);
+    if (!isGameState(savedGame)) {
+      throw new Error('Expected the completed game to be valid.');
+    }
+    const savedRecords: unknown = JSON.parse(
+      localStorage.getItem(GAME_RECORDS_STORAGE_KEY) ?? 'null'
+    );
+    const finalScores = savedGame.players.map(({ score }) => score);
+    expect(savedRecords).toMatchObject({
+      highestIndividualScore: Math.max(...finalScores),
+      highestTotalScore: finalScores.reduce((total, score) => total + score, 0),
+    });
+
+    unmount();
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: 'Player 1 wins!' })).toBeTruthy();
+    expect(screen.getByText(/New individual score record: Player 1 — \d+ points/)).toBeTruthy();
+    expect(screen.getByText(/New total game score record: \d+ points/)).toBeTruthy();
   });
 
   it('saves a shuffled game, restores it, and starts with player one', async () => {
